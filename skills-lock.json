@@ -1,4 +1,341 @@
 {
   "version": 1,
-  "skills": {}
+  "skills": {
+    "archify": {
+      "repo": "tt-a1i/archify",
+      "path": "archify",
+      "ref": "main",
+      "exclude": [
+        "modules/code-analysis/test"
+      ],
+      "commit": "e49d268e89f10970039b2e14975a2da39720fa73",
+      "path_commit": "716b44ba0c62433f9cf897070dbb61d989f46dae",
+      "path_commit_date": "2026-12-06T10:14:01Z",
+      "license": "Apache-2.0",
+      "fetched_at": "2026-12-12T16:56:46Z",
+      "content_sha256": "9970ece847aba3fdf9efb5f063b6ef6814dfd1a3577cfcf82103d0b8fbbe7131",
+      "allow": [
+        {
+          "rule": "EX007",
+          "file": "bin/cli/runtime.mjs",
+          "sha256": "ceebf62a906c3ffd85462b788ca1114985323ffd713a8fce4ff6c71d345b5669",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T16:57:48Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "bin/delivery-update.mjs",
+          "sha256": "64068e8c8bc2d242a0e44ae8249552adc961d6858dd0067c39b0b9b1445842d8",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T16:57:58Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "bin/finalize.mjs",
+          "sha256": "167c58680029939546cb258ecf8df40ffa586f2f538911f5dd48c5398726aad6",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T16:58:09Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "bin/open-artifact.mjs",
+          "sha256": "b0ab5f37c4f4556f76040dc862744afe9d4b65f319f35e1f9b505e0344b9c409",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T16:58:19Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "bin/preview.mjs",
+          "sha256": "1a4dbffc2a3611ed360b8fe0d33f510e20c3c62933aaf345379abe5bd5645f51",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T16:58:29Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "bin/visual-check-browser.mjs",
+          "sha256": "d886d64d7834c29e3f0eda62cd4796604b0188bce186853974123c7dab6d1527",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T16:58:40Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "explainer/diagrams.mjs",
+          "sha256": "3597c7468fcd403212820d3807476e23116522506b9a6eef53709789a20b556f",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T16:58:50Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "explainer/sources.mjs",
+          "sha256": "61ae726b8d81d290ccf5141f8b40a86704e2cdfcabf98d295bbaed8af91f3d60",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T16:59:00Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "modules/code-analysis/bin/drift.mjs",
+          "sha256": "43375efbaa02274610c1d95da8c62d63f56d30a50e9a1f2f4a9cc51eaca27b6b",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T16:59:10Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "modules/code-analysis/bin/serve.mjs",
+          "sha256": "a3d5dec93620a057aafae20844bb3038d6f60b655dd40577079df441b4a10553",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T16:59:21Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "modules/code-analysis/extract/cpp/index.mjs",
+          "sha256": "1e9ce14d5c7b05202ecc7ca9c9118929d98da33291376fce998bb0b6f3de6380",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T16:59:31Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "modules/code-analysis/extract/go/index.mjs",
+          "sha256": "5aa054288fe2cbf1c485cd622a4902821fa2158ba21a510f1c25ad2d44b6fc38",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T16:59:41Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "modules/code-analysis/extract/java/semantic.mjs",
+          "sha256": "249756a176d912137feaae87fec2e0e0851109802b3181bc19bc7ed4af8478bb",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T16:59:51Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "modules/code-analysis/extract/rust/index.mjs",
+          "sha256": "e04c77c76cd1784eb42f5deb047d008646d060dfe5e5e66df5dfab26dd5db3bf",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:00:02Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "modules/code-analysis/extract/shared/git.mjs",
+          "sha256": "a844ea85fa6a7b4b1e9551b32e050baafc7316c2fd4237fa5bdf04f7294f69d4",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:00:12Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "modules/code-analysis/lib/drift-capture.mjs",
+          "sha256": "4f03261d1f266119b033a5b4a60d268b229cee9dd5ecc1390b3caeec2c749bb3",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:00:22Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "modules/code-analysis/lib/explain.mjs",
+          "sha256": "6b953db50b338bb9530957f44a3028f8275b501f73e2234f43ac3c783b486f2d",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:00:33Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "modules/code-analysis/lib/git-sources.mjs",
+          "sha256": "66189cae0242fdc1153a8e9c25a07213cebde16291b967d85dc91d4335158c89",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:00:43Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "modules/code-analysis/overlay/source-changes.mjs",
+          "sha256": "3c92629e02e5edb9371e43788a08d8625cc86833b947e4d2733e961173c124f4",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:00:53Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "pr/attach-common.mjs",
+          "sha256": "702238350a6a3e267bb5f20188bfdbb53607691ae60c8a9d302426b8bd5dcee0",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:01:04Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "renderers/shared/repository-evidence.mjs",
+          "sha256": "60457e512f942cd52b2130599d56c6907d9c86a75195a68ee7956fd21a2690bf",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:01:14Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "renderers/shared/svg-export.mjs",
+          "sha256": "b6dd320df7a4106df28ba8e31e5d724c1353d00d14b1b3fedc0dbecb885b4375",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:01:24Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "scripts/render-examples.mjs",
+          "sha256": "9b5db7264c44bfd848bd9fd73dc5efd4830e91a92caceae71723cd36b5a0351d",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:01:35Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "story/cli.mjs",
+          "sha256": "1b21cea1483d850ec2876161f9b2761559549b84d2e5d06a784ff73b083b842b",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:01:45Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "modules/code-analysis/evaluate/rules/redundancy/jscpd.mjs",
+          "sha256": "a0e1fc76eed59aaadbe9efd5d672cd14efd549769804f64072d4b862f14b4780",
+          "reason": "Reviewed 2026-12-12: runs the optional, user-installed jscpd duplicate detector (default executable 'jscpd' on PATH) with shell:false; only when duplicates analysis is enabled.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:02:06Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "modules/code-analysis/lib/task-command.mjs",
+          "sha256": "582f7f62ea32ad50a3e2d52ba824da4f740540855a8bb3c907d444f3faf9a3f4",
+          "reason": "Reviewed 2026-12-12: builds copyable command strings for the user (base64 only encodes the argv JSON for archify's own node launcher); opening a report never executes them.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:02:16Z"
+        },
+        {
+          "rule": "CR001",
+          "file": "explainer/sources.mjs",
+          "sha256": "61ae726b8d81d290ccf5141f8b40a86704e2cdfcabf98d295bbaed8af91f3d60",
+          "reason": "Reviewed 2026-12-12: SECRET_NAME is a denylist used to REFUSE .ssh/.env/id_rsa/credential files as explainer sources (defensive).",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:02:26Z"
+        },
+        {
+          "rule": "CR002",
+          "file": "bin/archify.mjs",
+          "sha256": "01ce5174ad07d5715376a5bc0facc81170417d623ef24ed97b22913de62bb4de",
+          "reason": "Reviewed 2026-12-12: iterates env var names only to delete ARCHIFY_LAYOUT_REPORT_PATH; nothing is read out or sent.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:02:37Z"
+        },
+        {
+          "rule": "CR002",
+          "file": "modules/code-analysis/lib/drift-capture.mjs",
+          "sha256": "4f03261d1f266119b033a5b4a60d268b229cee9dd5ecc1390b3caeec2c749bb3",
+          "reason": "Reviewed 2026-12-12: copies process.env minus GIT_* variables for a local git subprocess; not exfiltration.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:02:47Z"
+        },
+        {
+          "rule": "EX003",
+          "file": "modules/code-analysis/overlay/vendor/three.min.js",
+          "sha256": "9274bbcec8d96168626c732b5d31c775aa8cfb7eaa0599bec0c175908a2c1ce2",
+          "reason": "Reviewed 2026-12-12: byte-identical to official three@0.128.0 build/three.min.js from npm (sha256 9274bbce...1ce2); minified-line false positive.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:02:57Z"
+        },
+        {
+          "rule": "EX006",
+          "file": "modules/code-analysis/overlay/vendor/three.min.js",
+          "sha256": "9274bbcec8d96168626c732b5d31c775aa8cfb7eaa0599bec0c175908a2c1ce2",
+          "reason": "Reviewed 2026-12-12: byte-identical to official three@0.128.0 build/three.min.js from npm (sha256 9274bbce...1ce2).",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:03:07Z"
+        },
+        {
+          "rule": "EX006",
+          "file": "modules/code-analysis/vendor/deps.cjs",
+          "sha256": "00cc62b4d3b907520908cf42307b5c405f8f2e2d049fd5a57849a6a90ecd2039",
+          "reason": "Reviewed 2026-12-12: new Function is Ajv's standard JSON-schema validator compilation inside the esbuild bundle of pinned deps (scripts/build-vendor.mjs).",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:03:18Z"
+        },
+        {
+          "rule": "UNI002",
+          "file": "modules/code-analysis/vendor/deps.cjs",
+          "sha256": "00cc62b4d3b907520908cf42307b5c405f8f2e2d049fd5a57849a6a90ecd2039",
+          "reason": "Reviewed 2026-12-12: invisible chars are values in a bundled HTML named-entity table (InvisibleComma, ApplyFunction, shy, ...), not hidden text.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:03:28Z"
+        },
+        {
+          "rule": "PI002",
+          "file": "references/explainer-authoring.md",
+          "sha256": "f038af202956257f5723b445c5beb945163d1c227c2c856668d3669c78cd2919",
+          "reason": "Reviewed 2026-12-12: honesty rule - do not tell the user a link is clickable unless seen working; not concealment.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:03:38Z"
+        },
+        {
+          "rule": "PI004",
+          "file": "modules/code-analysis/vendor/LICENSES.txt",
+          "sha256": "002f5dde457db23e555446b36bdbd8aae2fa85253cd9905a851bb884b9d257e3",
+          "reason": "Reviewed 2026-12-12: Creative Commons licence boilerplate in bundled third-party licence notices.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:03:49Z"
+        },
+        {
+          "rule": "ST009",
+          "file": "modules/code-analysis/vendor/typescript.cjs",
+          "sha256": "e499c262d649295f279336ff8e98f304e63c433cdf58bee7592d9ec5726fb280",
+          "reason": "Reviewed 2026-12-12: esbuild bundle of typescript@5.9.3 (9.9 MB); full text-rule scan without size cap found only one EX007 (TS compiler's own child_process use), no network/credential/injection hits.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:03:59Z"
+        },
+        {
+          "rule": "EX007",
+          "file": "story/tool.mjs",
+          "sha256": "6d65d47f8bb5948b7cc4031aaa15cfe30ed68a43fb88b74a1e277791ed7550de",
+          "reason": "Reviewed 2026-12-12: spawns only git, node (process.execPath with archify's own scripts), python/go/java/cargo for archify's bundled extractors, Chrome/Chromium for checks/export, the OS opener, or gh (pr attach on explicit request); argv arrays, no shell.",
+          "by": "Siim Suisalu",
+          "at": "2026-12-12T17:04:38Z"
+        }
+      ],
+      "reviewed": {
+        "by": "Siim Suisalu",
+        "at": "2026-12-12T17:22:15Z",
+        "content_sha256": "9970ece847aba3fdf9efb5f063b6ef6814dfd1a3577cfcf82103d0b8fbbe7131",
+        "notes": "excluded tests; 37 findings allowed after review; update check to archify.si, explainer offers by default"
+      }
+    },
+    "asd-ste100": {
+      "repo": "danyuchn/asd-ste100-skill",
+      "path": "",
+      "ref": "master",
+      "commit": "c5026c9e262e62bf8c500a46a195a92b2469765f",
+      "path_commit": "c5026c9e262e62bf8c500a46a195a92b2469765f",
+      "path_commit_date": "2026-12-04T03:24:22Z",
+      "license": "MIT",
+      "fetched_at": "2026-12-12T10:06:04Z",
+      "content_sha256": "d8f2ae7b442e59a0d76c6ecc3eed941698cd6c4b9f76a7cd16288091cd1a67df",
+      "allow": [],
+      "reviewed": {
+        "by": "Siim Suisalu",
+        "at": "2026-12-12T10:09:03Z",
+        "content_sha256": "d8f2ae7b442e59a0d76c6ecc3eed941698cd6c4b9f76a7cd16288091cd1a67df",
+        "notes": "read SKILL.md/refs; ste-lint.py stdlib-only, no network/subprocess/exec"
+      }
+    }
+  }
 }

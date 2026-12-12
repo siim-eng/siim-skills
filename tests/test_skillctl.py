@@ -169,6 +169,21 @@ class ExtractTests(unittest.TestCase):
             self.assertEqual(len(dropped), 1)
             self.assertTrue(os.access(dest / "scripts/fmt.py", os.X_OK))
 
+    def test_exclude_skips_matching_dirs_and_files(self):
+        with tempfile.TemporaryDirectory() as t:
+            dest = Path(t) / "out"
+            sc.extract_subtree(self._tarball(), "skills/demo", dest, exclude=["scripts"])
+            files = sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file())
+            self.assertEqual(files, ["SKILL.md"])
+            self.assertFalse((dest / "scripts").exists())
+
+    def test_is_excluded(self):
+        self.assertTrue(sc.is_excluded("modules/x/test/a.mjs", ["modules/x/test"]))
+        self.assertTrue(sc.is_excluded("modules/x/test/a.mjs", ["modules/x/test/**"]))
+        self.assertTrue(sc.is_excluded("a/b/fixtures/c/d.py", ["*/fixtures"]))
+        self.assertFalse(sc.is_excluded("modules/x/testing/a.mjs", ["modules/x/test"]))
+        self.assertFalse(sc.is_excluded("SKILL.md", ["*/test"]))
+
     def test_tree_hash_changes_with_content(self):
         with tempfile.TemporaryDirectory() as t:
             dest = Path(t) / "out"

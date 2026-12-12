@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fnmatch
 import hashlib
 import io
 import json
@@ -195,9 +196,17 @@ def parse_source(source: str, ref: str | None, path: str | None) -> tuple[str, s
     return repo, ref, path
 
 
-def extract_subtree(blob: bytes, subpath: str, dest: Path) -> list[str]:
-    """Extract only regular files under subpath. Returns notes about dropped members."""
+def is_excluded(rel: str, patterns: list[str]) -> bool:
+    """True if rel, or any directory above it, matches a glob (`*` also matches `/`)."""
+    parts = PurePosixPath(rel).parts
+    prefixes = ["/".join(parts[:i]) for i in range(1, len(parts) + 1)]
+    return any(fnmatch.fnmatchcase(p, pat.strip("/")) for pat in patterns for p in prefixes)
+
+
+def extract_subtree(blob: bytes, subpath: str, dest: Path, exclude: list[str] | None = None) -> list[str]:
+    """Extract only regular files under subpath, minus excluded paths. Returns notes about dropped members."""
     dropped: list[str] = []
+    exclude = exclude or []
     with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tf:
         members = tf.getmembers()
         if not members:
@@ -208,7 +217,7 @@ def extract_subtree(blob: bytes, subpath: str, dest: Path) -> list[str]:
             if not (m.name + "/").startswith(prefix):
                 continue
             rel = m.name[len(prefix):]
-            if not rel:
+            if not rel or is_excluded(rel.rstrip("/"), exclude):
                 continue
             parts = PurePosixPath(rel).parts
             if rel.startswith("/") or ".." in parts:
@@ -232,7 +241,7 @@ def extract_subtree(blob: bytes, subpath: str, dest: Path) -> list[str]:
     return dropped
 
 
-def fetch(repo: str, ref: str | None, path: str, dest: Path) -> tuple[dict, list[str]]:
+def fetch(repo: str, ref: str | None, path: str, dest: Path, exclude: list[str] | None = None) -> tuple[dict, list[str]]:
     meta = gh_get(f"repos/{repo}")
     ref = ref or meta["default_branch"]
     head = gh_get(f"repos/{repo}/commits/{q(ref)}")
@@ -242,12 +251,13 @@ def fetch(repo: str, ref: str | None, path: str, dest: Path) -> tuple[dict, list
         die(f"{repo}: no commits touch path {path!r} at {ref}")
     blob = gh_get(f"repos/{repo}/tarball/{sha}", raw=True)
     dest.mkdir(parents=True, exist_ok=True)
-    dropped = extract_subtree(blob, path, dest)
+    dropped = extract_subtree(blob, path, dest, exclude)
     lic = (meta.get("license") or {}).get("spdx_id")
     info = {
         "repo": repo,
         "path": path,
         "ref": ref,
+        "exclude": list(exclude or []),
         "commit": sha,
         "path_commit": pc["sha"],
         "path_commit_date": pc["date"],
@@ -430,33 +440,35 @@ def scan_skill(skill_dir: Path) -> list[Finding]:
             found.append(Finding("ST003", "medium", "SKILL.md", 1, "allowed-tools grants unrestricted Bash", fm["allowed-tools"]))
 
     for p in sorted(skill_dir.rglob("*")):
-        rel = p.relative_to(skill_dir).as_posix()
-        if p.is_symlink():
-            found.append(Finding("ST004", "high", rel, 0, f"symlink -> {os.readlink(p)}"))
-            continue
-        if p.is_dir():
-            continue
-        if not p.is_file():
-            found.append(Finding("ST004", "high", rel, 0, "special file"))
-            continue
-        if any(part.startswith(".") for part in PurePosixPath(rel).parts):
-            found.append(Finding("ST005", "low", rel, 0, "hidden file"))
-        size = p.stat().st_size
-        with open(p, "rb") as fh:
-            head = fh.read(8192)
-        ext = p.suffix.lower()
-        if head.startswith(EXEC_MAGIC) or ext in EXEC_EXT:
-            found.append(Finding("ST006", "high", rel, 0, "executable / compiled binary (cannot be reviewed)"))
-            continue
-        if ext in ARCHIVE_EXT:
-            found.append(Finding("ST007", "medium", rel, 0, "archive (contents not scanned)"))
-            continue
-        if b"\0" in head:
-            found.append(Finding("ST008", "low", rel, 0, "binary file (not scanned)"))
-            continue
-        if size > MAX_SCAN_BYTES:
-            found.append(Finding("ST009", "medium", rel, 0, f"text file too large to scan ({size} bytes)"))
-            continue
+        found.extend(scan_file(skill_dir, p))
+    return found
+
+
+def scan_file(skill_dir: Path, p: Path) -> list[Finding]:
+    """Findings for one path inside a skill (everything except the SKILL.md structure checks)."""
+    rel = p.relative_to(skill_dir).as_posix()
+    if p.is_symlink():
+        return [Finding("ST004", "high", rel, 0, f"symlink -> {os.readlink(p)}")]
+    if p.is_dir():
+        return []
+    if not p.is_file():
+        return [Finding("ST004", "high", rel, 0, "special file")]
+    found: list[Finding] = []
+    if any(part.startswith(".") for part in PurePosixPath(rel).parts):
+        found.append(Finding("ST005", "low", rel, 0, "hidden file"))
+    size = p.stat().st_size
+    with open(p, "rb") as fh:
+        head = fh.read(8192)
+    ext = p.suffix.lower()
+    if head.startswith(EXEC_MAGIC) or ext in EXEC_EXT:
+        found.append(Finding("ST006", "high", rel, 0, "executable / compiled binary (cannot be reviewed)"))
+    elif ext in ARCHIVE_EXT:
+        found.append(Finding("ST007", "medium", rel, 0, "archive (contents not scanned)"))
+    elif b"\0" in head:
+        found.append(Finding("ST008", "low", rel, 0, "binary file (not scanned)"))
+    elif size > MAX_SCAN_BYTES:
+        found.append(Finding("ST009", "medium", rel, 0, f"text file too large to scan ({size} bytes)"))
+    else:
         found.extend(scan_text(rel, p.read_bytes().decode("utf-8", errors="replace")))
     return found
 
@@ -511,11 +523,12 @@ def install_dir(name: str) -> Path:
     return THIRD_PARTY_DIR / name
 
 
-def stage_and_scan(repo: str, ref: str | None, path: str, fail_on: str, allow: list[dict] | None = None):
+def stage_and_scan(repo: str, ref: str | None, path: str, fail_on: str, allow: list[dict] | None = None,
+                   exclude: list[str] | None = None):
     tmp = Path(tempfile.mkdtemp(prefix="skillctl-"))
     stage = tmp / "skill"
     try:
-        info, dropped = fetch(repo, ref, path, stage)
+        info, dropped = fetch(repo, ref, path, stage, exclude)
     except GitHubError as e:
         shutil.rmtree(tmp, ignore_errors=True)
         die(str(e))
@@ -535,7 +548,9 @@ def cmd_add(a) -> int:
     if (OWN_DIR / name).exists():
         die(f"skills/{name} (your own skill) has the same name; pick --name")
     print(f"Fetching {repo}:{path or '/'} @ {ref or 'default branch'} ...")
-    tmp, stage, info, active, allowed, block = stage_and_scan(repo, ref, path, a.fail_on)
+    if a.exclude:
+        print(f"Excluding: {', '.join(a.exclude)}")
+    tmp, stage, info, active, allowed, block = stage_and_scan(repo, ref, path, a.fail_on, exclude=a.exclude)
     try:
         print_findings(name, active, len(allowed))
         if block and not a.force:
@@ -576,7 +591,7 @@ def cmd_update(a) -> int:
             continue
         print(f"{name}: updating {entry['path_commit'][:12]} -> {latest['sha'][:12] if latest else '?'} ...")
         tmp, stage, info, active, allowed, block = stage_and_scan(
-            entry["repo"], entry["ref"], entry["path"], a.fail_on, entry.get("allow", [])
+            entry["repo"], entry["ref"], entry["path"], a.fail_on, entry.get("allow", []), entry.get("exclude", [])
         )
         try:
             print_findings(name, active, len(allowed))
@@ -753,7 +768,10 @@ def cmd_allow(a) -> int:
         die(f"{fp} is not a regular file")
     if len(a.reason.strip()) < 10:
         die("give a real --reason explaining why this finding is benign")
-    if not any(f.rule == a.rule and f.file == a.file for f in scan_skill(THIRD_PARTY_DIR / a.name)):
+    skill_dir = THIRD_PARTY_DIR / a.name
+    # ST001-ST003 come from the SKILL.md structure check, everything else from the file itself.
+    findings = scan_skill(skill_dir) if a.rule in ("ST001", "ST002", "ST003") else scan_file(skill_dir, fp)
+    if not any(f.rule == a.rule and f.file == a.file for f in findings):
         die(f"no {a.rule} finding in {a.file}; nothing to allow")
     allow = [x for x in e.setdefault("allow", []) if not (x["rule"] == a.rule and x["file"] == a.file)]
     allow.append({"rule": a.rule, "file": a.file, "sha256": file_sha256(fp), "reason": a.reason.strip(),
@@ -806,6 +824,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--ref", help="branch or tag to track (default: from URL, else repo default branch)")
     s.add_argument("--path", help="skill directory inside the repo")
     s.add_argument("--name", help="local name (default: last path segment)")
+    s.add_argument("--exclude", action="append", default=[], metavar="GLOB",
+                   help="skip upstream paths (relative to the skill) matching GLOB, e.g. 'tests' or '*/fixtures'; "
+                        "a match on a directory skips everything under it. Repeatable; saved and reapplied by update")
     s.add_argument("--force", action="store_true", help="install even if the scan blocks")
     s.add_argument("--fail-on", **fail_kw)
     s.set_defaults(fn=cmd_add)

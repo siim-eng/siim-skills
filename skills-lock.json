@@ -356,6 +356,63 @@
         "notes": ""
       }
     },
+    "ponytail": {
+      "repo": "DietrichGebert/ponytail",
+      "path": "skills/ponytail",
+      "ref": "main",
+      "exclude": [],
+      "commit": "5cc61361772831d090f2f4c37129580d3be692ff",
+      "path_commit": "df9e89941d50419fd5bcf1de41e28097f1db49b2",
+      "path_commit_date": "2026-10-16T07:43:16Z",
+      "license": "MIT",
+      "fetched_at": "2026-12-14T09:29:55Z",
+      "content_sha256": "43d8ff84311aef51b4cc200923c564c837400fb4ab5bdcb503c99588e521ff6a",
+      "allow": [],
+      "reviewed": {
+        "by": "Siim Suisalu",
+        "at": "2026-12-14T09:32:58Z",
+        "content_sha256": "43d8ff84311aef51b4cc200923c564c837400fb4ab5bdcb503c99588e521ff6a",
+        "notes": ""
+      }
+    },
+    "ponytail-audit": {
+      "repo": "DietrichGebert/ponytail",
+      "path": "skills/ponytail-audit",
+      "ref": "main",
+      "exclude": [],
+      "commit": "5cc61361772831d090f2f4c37129580d3be692ff",
+      "path_commit": "2a1fe842d078cf66ec7f3e6096a8ca4279c2cad7",
+      "path_commit_date": "2026-10-08T16:17:00Z",
+      "license": "MIT",
+      "fetched_at": "2026-12-14T09:30:01Z",
+      "content_sha256": "7136af216d8611c9a572126b8f18899a0705303e9c1bb46ae7b552a418ef1c8c",
+      "allow": [],
+      "reviewed": {
+        "by": "Siim Suisalu",
+        "at": "2026-12-14T09:33:22Z",
+        "content_sha256": "7136af216d8611c9a572126b8f18899a0705303e9c1bb46ae7b552a418ef1c8c",
+        "notes": ""
+      }
+    },
+    "ponytail-review": {
+      "repo": "DietrichGebert/ponytail",
+      "path": "skills/ponytail-review",
+      "ref": "main",
+      "exclude": [],
+      "commit": "5cc61361772831d090f2f4c37129580d3be692ff",
+      "path_commit": "c11c373e058aedea849669b2c5805535ffad368c",
+      "path_commit_date": "2026-12-11T23:23:56Z",
+      "license": "MIT",
+      "fetched_at": "2026-12-14T09:29:58Z",
+      "content_sha256": "ceb81a5a81e0471e4a1b6c3d1051a4f3b3f4c798f5977a9bce549c659038a575",
+      "allow": [],
+      "reviewed": {
+        "by": "Siim Suisalu",
+        "at": "2026-12-14T09:33:11Z",
+        "content_sha256": "ceb81a5a81e0471e4a1b6c3d1051a4f3b3f4c798f5977a9bce549c659038a575",
+        "notes": ""
+      }
+    },
     "receiving-code-review": {
       "repo": "obra/superpowers",
       "path": "skills/receiving-code-review",

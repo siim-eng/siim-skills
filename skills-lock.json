@@ -336,6 +336,63 @@
         "content_sha256": "d8f2ae7b442e59a0d76c6ecc3eed941698cd6c4b9f76a7cd16288091cd1a67df",
         "notes": "read SKILL.md/refs; ste-lint.py stdlib-only, no network/subprocess/exec"
       }
+    },
+    "diagnosing-bugs": {
+      "repo": "mattpocock/skills",
+      "path": "skills/engineering/diagnosing-bugs",
+      "ref": "main",
+      "exclude": [],
+      "commit": "665a2d04a818b88e57e5f535f958794134857c25",
+      "path_commit": "f3fc5632f401156837ee3872f14fe33ccf1024ea",
+      "path_commit_date": "2026-10-07T10:22:44Z",
+      "license": "MIT",
+      "fetched_at": "2026-12-14T17:27:49Z",
+      "content_sha256": "2b98b388a884b87c949bc59ec20e8c633fda91e651b12e2d1456315cc84b6d40",
+      "allow": [],
+      "reviewed": {
+        "by": "Siim Suisalu",
+        "at": "2026-12-14T17:29:39Z",
+        "content_sha256": "2b98b388a884b87c949bc59ec20e8c633fda91e651b12e2d1456315cc84b6d40",
+        "notes": ""
+      }
+    },
+    "receiving-code-review": {
+      "repo": "obra/superpowers",
+      "path": "skills/receiving-code-review",
+      "ref": "main",
+      "exclude": [],
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "path_commit": "3fb75974186ea7fada621d8ab77b3b02169baf57",
+      "path_commit_date": "2026-07-24T00:27:16Z",
+      "license": "MIT",
+      "fetched_at": "2026-12-14T17:27:43Z",
+      "content_sha256": "fe0f5dc295c71a5b4ea49616641eee401a0fc3ffd33d22b78ea1b6969bbccf4f",
+      "allow": [],
+      "reviewed": {
+        "by": "Siim Suisalu",
+        "at": "2026-12-14T17:29:18Z",
+        "content_sha256": "fe0f5dc295c71a5b4ea49616641eee401a0fc3ffd33d22b78ea1b6969bbccf4f",
+        "notes": ""
+      }
+    },
+    "verification-before-completion": {
+      "repo": "obra/superpowers",
+      "path": "skills/verification-before-completion",
+      "ref": "main",
+      "exclude": [],
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "path_commit": "3be5aad3dd2400ef23b15680969f4bcd3b6d7b8b",
+      "path_commit_date": "2026-07-24T00:27:16Z",
+      "license": "MIT",
+      "fetched_at": "2026-12-14T17:27:46Z",
+      "content_sha256": "dc9aada73824261e04bd86fc15a745be887834af6c7ed999df8918366ca5d135",
+      "allow": [],
+      "reviewed": {
+        "by": "Siim Suisalu",
+        "at": "2026-12-14T17:29:28Z",
+        "content_sha256": "dc9aada73824261e04bd86fc15a745be887834af6c7ed999df8918366ca5d135",
+        "notes": ""
+      }
     }
   }
 }

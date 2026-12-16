@@ -337,6 +337,25 @@
         "notes": "read SKILL.md/refs; ste-lint.py stdlib-only, no network/subprocess/exec"
       }
     },
+    "cpp-core-guidelines": {
+      "repo": "SpecterOps/skills",
+      "path": "plugins/code-review-and-qa/skills/cpp-core-guidelines",
+      "ref": "main",
+      "exclude": [],
+      "commit": "8d7ba514c342758b0c31878080be73a431d5e678",
+      "path_commit": "f47fc9eb14aceaa49880de1ac85dc4c59045df94",
+      "path_commit_date": "2026-05-29T16:25:17Z",
+      "license": "Apache-2.0",
+      "fetched_at": "2026-12-15T20:42:12Z",
+      "content_sha256": "fa8d282717954b674fc485fad2155edf7167f3baf63e0e6ed70f290f26ed4182",
+      "allow": [],
+      "reviewed": {
+        "by": "Siim Suisalu",
+        "at": "2026-12-16T07:04:20Z",
+        "content_sha256": "fa8d282717954b674fc485fad2155edf7167f3baf63e0e6ed70f290f26ed4182",
+        "notes": "Approved by Siim. The low-severity binary finding is the verified 128x128 PNG skill icon."
+      }
+    },
     "diagnosing-bugs": {
       "repo": "mattpocock/skills",
       "path": "skills/engineering/diagnosing-bugs",
@@ -354,6 +373,44 @@
         "at": "2026-12-14T17:29:39Z",
         "content_sha256": "2b98b388a884b87c949bc59ec20e8c633fda91e651b12e2d1456315cc84b6d40",
         "notes": ""
+      }
+    },
+    "grill-me": {
+      "repo": "mattpocock/skills",
+      "path": "skills/productivity/grill-me",
+      "ref": "main",
+      "exclude": [],
+      "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
+      "path_commit": "fcf0071560d32913c9d4f820e0d7ca467c881619",
+      "path_commit_date": "2026-08-15T20:46:38Z",
+      "license": "MIT",
+      "fetched_at": "2026-12-15T20:49:53Z",
+      "content_sha256": "9ee92981e5e2ee8f94263eb609a155b67ba4a35033c1672af8f82aba75a53592",
+      "allow": [],
+      "reviewed": {
+        "by": "Siim Suisalu",
+        "at": "2026-12-16T07:04:20Z",
+        "content_sha256": "9ee92981e5e2ee8f94263eb609a155b67ba4a35033c1672af8f82aba75a53592",
+        "notes": "Approved by Siim. Delegates interviews to grilling."
+      }
+    },
+    "grilling": {
+      "repo": "mattpocock/skills",
+      "path": "skills/productivity/grilling",
+      "ref": "main",
+      "exclude": [],
+      "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
+      "path_commit": "1fffdf0c54d934d4cde43044cdf7477ec5284dfd",
+      "path_commit_date": "2026-12-09T09:28:51Z",
+      "license": "MIT",
+      "fetched_at": "2026-12-15T20:49:56Z",
+      "content_sha256": "8ecc72404334cdd491792ea62ddd62aeff1679ab03d34e28a3b66859238eb018",
+      "allow": [],
+      "reviewed": {
+        "by": "Siim Suisalu",
+        "at": "2026-12-16T07:04:20Z",
+        "content_sha256": "8ecc72404334cdd491792ea62ddd62aeff1679ab03d34e28a3b66859238eb018",
+        "notes": "Approved by Siim. Interview skill used by grill-me."
       }
     },
     "ponytail": {

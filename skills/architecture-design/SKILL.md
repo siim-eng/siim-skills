@@ -1,6 +1,6 @@
 ---
 name: architecture-design
-description: Works through a technical choice that is costly to reverse by reading the current system, asking the questions that separate the options, and writing an architecture decision record with a recommendation. Use for choices such as data stores, service boundaries, integration styles or migration approaches. Not for implementation plans, code, or choices that are cheap to undo.
+description: Compares options and writes an architecture decision record for choices that are hard to reverse or materially affect system structure, reliability, security, contracts or other teams. Stops before implementation planning or coding.
 disable-model-invocation: true
 ---
 
@@ -10,25 +10,25 @@ Your deliverable is a decision record: the choice, the realistic options, your r
 
 ## Name the decision
 
-Establish what has to be chosen, why now, and what makes it costly to reverse, such as stored data to move, contracts other teams rely on, or vendor lock-in. If the request is too vague for that, read the system first, then ask what prompted it.
+Establish what has to be chosen, why now, who or what it affects, and how hard it would be to reverse. If the request is too vague, read the system first, then ask what prompted it.
 
-When the request arrives as a solution, restate the problem behind it so existing components can compete. "Should we add Kafka?" may really be "How do order events reach billing without being lost?"
+When the request arrives as a solution, restate the problem behind it so existing components can compete. "Should we add a search service?" may really be "How soon should customers be able to find newly published products?"
 
 If the decision is already made, record it as Accepted with the options that were considered, and object only where the evidence contradicts it.
 
-Once you have read enough to be sure that the choice is cheap to undo, or that there is nothing real to choose between, say so in a sentence or two, give the simple answer and stop, unless the user still wants a record. If there are several decisions, list them, start with the one that constrains the others, and ask before moving to the next.
+After checking the system, give a short answer and stop if the choice is cheap to undo **and** has no material effect on system structure, reliability, security, external contracts or other teams. Still write a record if requested. If there are several decisions, list them, start with the one that constrains the others, and ask before moving to the next.
 
 ## Read the current system
 
-Before asking anything, find the components involved, who owns which data, the infrastructure already running, earlier decision records, and real load figures if they exist. Cite file and line. If there is no system yet, or you cannot see it, say so. If an earlier record settles the question, point to it and ask what has changed.
+Before asking, check the relevant components, data ownership, existing infrastructure, earlier decisions and available measurements. Cite the file and symbol or line. Read enough to identify viable options and the next question, then revisit the system as answers change the comparison. If there is no system yet, or you cannot see it, say so. If an earlier record settles the question, check what has changed before reopening it.
 
 ## Ask what separates the options
 
-Open with your understanding in a few lines: the decision, the facts that bear on it, and the options that look realistic. Then ask one focused question and wait. Adapt the next question to the answer.
+Summarize the decision, the relevant facts and the realistic options in a few lines. If a question is needed, ask one and wait. Adapt the next question to the answer.
 
 Ask only when plausible answers lead to different options, and pick the question most likely to change the recommendation. Say where each answer leads:
 
-> If the payment provider is down, can we accept the order and charge later? If yes, a jobs table in the existing Postgres is enough. If no, the call stays synchronous and checkout fails with the provider. I'd accept and charge later, provided someone handles cards that are declined afterwards.
+> How long can a catalog change take to appear in search? If a delay of minutes is fine, the existing periodic refresh could work. If the next search must reflect the change, we need a path that guarantees that visibility.
 
 Recommend an answer when the question is a judgment call. For facts only the user can know, such as contract terms or actual order volume, just ask. Make vague answers testable. For "real-time," ask how many seconds old the data may be before it causes a problem.
 
@@ -37,7 +37,7 @@ These areas are a menu, not a questionnaire. Expect two or three to matter:
 - Scale: what load must this handle now, and what shows it will grow?
 - Consistency: who acts on stale data, and what goes wrong when they do?
 - Security: which data crosses a trust boundary, and who may read it?
-- Failure: what should users get while a dependency is unavailable?
+- Failure: what should users get during an outage? Where could extra load or failures spread?
 - Ownership: which team runs this and responds when it breaks?
 - Cost: what is the ceiling, including the time to operate it?
 - Migration: can old and new run side by side, and is downtime acceptable?
@@ -47,7 +47,9 @@ Stop asking when the drivers that separate the options are clear. If the supplie
 
 ## Compare and recommend
 
-Judge every option against the same few drivers. Always consider extending what exists, and doing nothing or deferring where that is realistic. Include only options someone could sensibly choose. If the comparison leaves just one, say what ruled out the others instead of padding the list.
+Consider extending what exists and, where realistic, doing nothing or deferring. Rule out options that violate a confirmed hard constraint and say why. Compare the remaining options against the same few drivers. If only one survives, say so.
+
+For remote operations with side effects, a lost response can leave the outcome unknown. Check how each option reconciles that outcome and prevents duplicate effects before recommending retries.
 
 New infrastructure needs a requirement the existing components cannot meet. Name that requirement and show where they fall short. Possible future growth does not qualify without evidence. Record the signal that should reopen the decision instead.
 
@@ -57,16 +59,17 @@ Give one recommendation, what would change it, and how to back out, including th
 
 ## Write the record
 
-If the repository already has a decision-record format, use it. Otherwise use these parts:
+Use the repository's decision-record format if it has one. Keep the recommendation separate from the actual decision. If the user chooses another option, retain the original recommendation and note why the choice differed, including any new evidence that changed your advice. Preserve accepted records. If a decision changes, write a new record that links to the one it supersedes.
 
-1. Title and status. The status is "Proposed" until the user accepts it.
+1. Title and status. Use "Proposed" until the choice is accepted.
 2. Context and drivers
 3. Options, compared against the drivers
-4. Recommendation, with what would change it and how to back out
-5. Trade-offs and consequences, including what gets worse
-6. Component or data-flow sketch, in text or Mermaid, showing for example where a message can be lost. Leave it out only when the decision changes no component boundary or data path
-7. Risks
-8. Open decisions, with who can settle each
+4. Recommendation, what would reopen the decision even after acceptance, and how to back out
+5. Decision, when made. Record the chosen option and include the decision-maker, date and reason when known.
+6. Trade-offs and consequences, including what gets worse
+7. Component or data-flow sketch in text or Mermaid. Distinguish existing components from proposed changes and label assumptions. Omit only when no component boundary or data path changes.
+8. Risks
+9. Open decisions, with who can settle each
 
 A small decision can be a few paragraphs without headings. Leave out empty parts, but state an absence that matters, such as "Load figures: none available."
 
@@ -76,4 +79,6 @@ Give the record in the reply. Save it only when the user asks, at the path they 
 
 ## Stop at the decision
 
-Reading and searching are fine. Do not change code or configuration, create infrastructure, open tickets, commit, or message anyone. You may suggest one next step in a sentence, such as a measurement or an implementation plan, but do not start it. If the user accepts the record, mark it Accepted and stop. Approval of the record, including a bare "go ahead," is not a request to build, so ask whether they want that next. An explicit request such as "now implement it" is a new task that these limits do not cover. If it comes before the record is written, give the record as it stands first.
+Reading and searching are fine. Do not change code or configuration, create infrastructure, open tickets, commit, or message anyone. Keep any suggested next step separate from the record. Do not start it.
+
+Mark the record Accepted only when the user's choice is clear. If they approve a record that leaves the choice open, keep it Proposed. Approval of the delivered record, including a bare "go ahead" in response to it, completes the task. Start implementation only when explicitly requested. If that request comes early, deliver the record as it stands before starting the new task.

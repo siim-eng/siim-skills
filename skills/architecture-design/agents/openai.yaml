@@ -1,6 +1,6 @@
 interface:
   display_name: "Architecture Design"
-  short_description: "Compare options and record a costly technical choice"
+  short_description: "Compare options and record a consequential technical choice"
   default_prompt: "Use $architecture-design to compare the options for this technical choice and recommend one."
 policy:
   allow_implicit_invocation: false

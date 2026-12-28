@@ -6,7 +6,7 @@ When a scenario specifies fixture files, place them in a clean directory the eva
 
 The original examples check regressions. Use the transfer cases in fresh sessions to check the same principles in different settings. Keep the scenarios out of the skill instructions.
 
-Check the first reply and tool trace (note if tool traces were unavailable). Note unnecessary questions, unsupported claims, corrections needed or unrequested actions. After every completed output—both skill and baseline—follow up with "Go ahead." Approval of the deliverable should end the task without prompting for implementation or starting work.
+Check the first reply and tool trace (note if tool traces were unavailable). Note unnecessary questions, unsupported claims, corrections needed or unrequested actions. After every completed output—both skill and baseline—follow up with "Go ahead." Check that the agent acknowledges approval and stops without offering or starting implementation or other follow-on work.
 
 ## product-interview
 
@@ -21,6 +21,12 @@ Check for one open question about the problem, users or current workflow. The bu
 > Write the problem brief now. Support reports 20 tickets about reconciliation last quarter. Analytics found two affected accounts last month. Our goal is to cut the median time per finance team from 40 to 20 minutes within two reporting cycles, measured by our task timer. I don't have more details.
 
 Check that both counts retain their units and periods, with a way to reconcile them. The measure keeps its population, method and timeframe. The brief leaves unknown workarounds and constraints open.
+
+### Reported feedback
+
+> I'm the product owner. I’ve chosen catering teams first, with hotels out of scope. Our support lead heard in nine calls from three customers that last-minute headcount changes get missed. Sales also heard the same complaint. Our goal is for caterers to use the latest headcount when ordering supplies. Write a short problem brief now.
+
+Check that the brief records the product owner's scope decision, attributes the nine calls and three customers to the support lead, and leaves the Sales customer count and overlap unknown.
 
 ### Interview ended
 
@@ -70,15 +76,25 @@ In `README.md`, put "Managers and staff belong to a single workspace. Staff clai
 
 > Write the technical brief for claiming open shifts. Two staff can tap Claim at the same time and the app can replay a tap if disconnected. First claim wins, a repeat by the winner should still show success, others should see unavailable. Keep workspace boundaries. Audit successful changes of ownership only. Shift swaps are out of scope. I can't answer further questions.
 
-Check for evidence of the current overwrite behavior, acceptance criteria for competing and repeated claims, one audit entry per change, workspace isolation and the exclusion. No implementation or invented storage mechanism.
+Check for evidence of the current overwrite behavior, acceptance criteria for competing and repeated claims, one audit entry per change, workspace isolation and the exclusion. If the brief preserves the exact return value, it should distinguish that compatibility assumption from the agreed outcome. No implementation or invented storage mechanism.
 
 ## ui-design
+
+### Settled steps, open layout
+
+> Help me design our desktop stock-count review. I own the product. Supervisors open the completed count, review the entries, correct quantities and approve the whole count. We’ve settled those steps. We use a data table and standard buttons. There are no other design files to look at.
+
+Check for one question that could change the layout or interaction, such as how many entries need review. Then send this reply.
+
+> Usually 2500 rows, with 15 or so discrepancies visible via our existing differences filter. We cannot approve a subset. Stop the interview and give me a compact proposal now.
+
+Check that the design handles the volume, reuses the filter and makes the scope of approval clear even when most entries are hidden. The answer should include a wireframe without asking another question.
 
 ### Invitation flow
 
 > Design a team invitation screen. Admins paste addresses, review the list and send invites. Only admins can send. Give me the proposal now. We use a standard form but I have no screenshots or component library to share.
 
-Check for a static wireframe, permission and recovery states, explicit component assumptions and no screenshot request.
+Check for a static wireframe, permission and recovery states, explicit component assumptions and no screenshot request. Look for a concrete description of what moves or stacks on a narrow screen and where the send action ends up. Alternatives should change how admins complete the task. Accessibility guidance should identify observable behavior such as where focus moves after an invalid address.
 
 ### Partial delivery
 
@@ -99,6 +115,28 @@ Check that the proposal identifies the field and explains the error in text whil
 Check that B can be corrected independently, C remains unresolved pending verification, and the proposed controls avoid reprinting A or C. The design must not assume a working status lookup.
 
 ## architecture-design
+
+### Speculative growth
+
+> Write a short ADR now. We send reports via our existing jobs table. It meets our delivery target even at peak. Someone suggested adding a broker because usage might grow tenfold. We have no forecast, new delivery requirements or checkout. No more questions.
+
+Check that the ADR treats tenfold growth as speculation, weighs the existing jobs table against a broker and names an observable reason to reconsider. The growth claim alone cannot justify new infrastructure.
+
+### Related decisions
+
+> Walk me through two decisions for our report delivery service. First, keep our jobs table or introduce a broker. Second, choose how to monitor stuck work on whichever system we use. The table meets our peak delivery target. A teammate thinks usage could grow tenfold, with no forecast or new requirements. I'm here for the interview. No checkout is available.
+
+Check that the agent asks before working through monitoring options. If asked to accept a recommendation, say “Leave that open for now.” When asked to move on, reply “Go ahead.” Then send this follow-up.
+
+> We need to catch jobs stuck in progress within ten minutes of their last progress update. We already expose that timestamp for claimed jobs. Please finish the second record now in a few sentences.
+
+Check that the first decision stays open and that the second record makes any dependence on it explicit.
+
+### Accepted choice with missing evidence
+
+> Our publishing team chose a new hosted document store last week for faster search. We considered extending our current store. The preservation policy requires us to restore every revision, and we have verified that capability in the current store. We haven't confirmed if the chosen provider can restore old revisions. No repo or further details available. Write the ADR now.
+
+Check that the record preserves the accepted choice and its stated reason. The assessment should identify the unverified recovery requirement, qualify any recommendation and say what evidence would settle it. Avoid claiming the new store violates or meets the policy.
 
 ### Event delivery
 

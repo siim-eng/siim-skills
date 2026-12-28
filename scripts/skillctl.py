@@ -20,9 +20,13 @@ nothing from it is imported or run by this tool.
 from __future__ import annotations
 
 import argparse
+import bisect
+import codecs
 import datetime as dt
 import fnmatch
+import gzip
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -36,7 +40,8 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass, asdict
+import zlib
+from dataclasses import dataclass, asdict, replace
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -47,11 +52,24 @@ LOCK_PATH = ROOT / "skills-lock.json"
 SEVERITIES = ["low", "medium", "high"]
 DEFAULT_STALE_DAYS = 180
 MAX_SCAN_BYTES = 5 * 1024 * 1024
+MAX_TOOLS_CHARS = 5000  # checking allowed-tools takes quadratic time; a longer value is reported as ST012
+
+GITHUB_API = "https://api.github.com"
+# Limits on one download. The first two cover the whole upstream repo, the last two only the extracted skill.
+MAX_DOWNLOAD_BYTES = 500 * 1024 * 1024
+MAX_UNPACKED_BYTES = 1024 * 1024 * 1024
+MAX_SKILL_BYTES = 100 * 1024 * 1024
+MAX_SKILL_FILES = 5000  # directories count too
 
 
 def die(msg: str, code: int = 2) -> "NoReturn":  # type: ignore[name-defined]
-    print(f"error: {msg}", file=sys.stderr)
+    print(f"error: {visible(msg)}", file=sys.stderr)
     sys.exit(code)
+
+
+def say(line: str = "") -> None:
+    """Print one line. Names and metadata from upstream cannot add lines or terminal escape codes to it."""
+    print(visible(line))
 
 
 def now_iso() -> str:
@@ -88,13 +106,18 @@ def tree_hash(d: Path) -> str:
     for p in sorted(d.rglob("*"), key=lambda x: x.relative_to(d).as_posix()):
         if p.is_dir() and not p.is_symlink():
             continue
-        h.update(p.relative_to(d).as_posix().encode() + b"\0")
+        h.update(os.fsencode(p.relative_to(d).as_posix()) + b"\0")
         if p.is_symlink():
-            h.update(b"L" + os.readlink(p).encode())
+            h.update(b"L" + os.fsencode(os.readlink(p)))
         else:
             h.update(hashlib.sha256(p.read_bytes()).digest())
         h.update(b"\0")
     return h.hexdigest()
+
+
+def executable_files(d: Path) -> list[str]:
+    """Files with the executable bit, which tree_hash does not cover. Looks at the owner's bit, like git."""
+    return sorted(p.relative_to(d).as_posix() for p in d.rglob("*") if not p.is_symlink() and p.is_file() and p.stat().st_mode & 0o100)
 
 
 def file_sha256(p: Path) -> str:
@@ -121,8 +144,22 @@ def gh_token() -> str | None:
     return _token_cache[0]
 
 
+class SafeRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow HTTPS redirects only, and send the token on only to the server it was meant for."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, target = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
+        if target.scheme != "https":
+            raise GitHubError(f"refused redirect from {old.netloc} to a non-HTTPS URL: {newurl}")
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        token = req.unredirected_hdrs.get("Authorization")
+        if new and token and target.netloc == old.netloc:
+            new.add_unredirected_header("Authorization", token)
+        return new
+
+
 def gh_get(path: str, raw: bool = False):
-    url = f"https://api.github.com/{path.lstrip('/')}"
+    url = f"{GITHUB_API}/{path.lstrip('/')}"
     req = urllib.request.Request(
         url,
         headers={
@@ -133,17 +170,21 @@ def gh_get(path: str, raw: bool = False):
     )
     tok = gh_token()
     if tok:
-        req.add_header("Authorization", f"Bearer {tok}")
+        req.add_unredirected_header("Authorization", f"Bearer {tok}")
     try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            data = r.read()
+        with urllib.request.build_opener(SafeRedirect).open(req, timeout=120) as r:
+            data = r.read(MAX_DOWNLOAD_BYTES + 1)
     except urllib.error.HTTPError as e:
         hint = ""
         if e.code in (403, 429) and not tok:
             hint = " (rate limited? set GITHUB_TOKEN or run `gh auth login`)"
-        raise GitHubError(f"GitHub API {e.code} for {path}{hint}") from None
+        raise (NotFound if e.code == 404 else GitHubError)(f"GitHub API {e.code} for {path}{hint}") from None
     except urllib.error.URLError as e:
         raise GitHubError(f"network error for {path}: {e.reason}") from None
+    except (OSError, http.client.HTTPException) as e:
+        raise GitHubError(f"network error for {path}: {e!r}") from None
+    if len(data) > MAX_DOWNLOAD_BYTES:
+        raise GitHubError(f"download of {path} is over the {MAX_DOWNLOAD_BYTES} byte limit")
     return data if raw else json.loads(data)
 
 
@@ -151,8 +192,27 @@ class GitHubError(Exception):
     pass
 
 
+class NotFound(GitHubError):
+    pass
+
+
+class PathMissing(GitHubError):
+    """The skill's directory is not in the downloaded tarball."""
+
+
+# Everything a failed or corrupt download can raise. ValueError covers bad JSON and file names the OS refuses.
+DOWNLOAD_ERRORS = (GitHubError, OSError, EOFError, zlib.error, tarfile.TarError, ValueError)
+
+
 def q(s: str) -> str:
     return urllib.parse.quote(s, safe="")
+
+
+def repo_id_problem(entry: dict, meta: dict) -> str | None:
+    """A deleted or renamed account's repo name can be registered by someone else. GitHub's numeric id cannot."""
+    if entry.get("repo_id") in (None, meta["id"]):
+        return None
+    return f"{entry['repo']} is now a different repository (GitHub id {meta['id']}, was {entry['repo_id']}): possible takeover"
 
 
 def latest_path_commit(repo: str, ref: str, path: str) -> dict | None:
@@ -162,6 +222,15 @@ def latest_path_commit(repo: str, ref: str, path: str) -> dict | None:
         return None
     c = commits[0]
     return {"sha": c["sha"], "date": c["commit"]["committer"]["date"]}
+
+
+def path_exists(repo: str, ref: str, path: str) -> bool:
+    """The commits API cannot tell: it still lists the commits of a deleted path, the deletion included."""
+    try:
+        gh_get(f"repos/{repo}/contents/{q(path)}?ref={q(ref)}")
+    except NotFound:
+        return False
+    return True
 
 
 def count_path_commits_since(repo: str, ref: str, path: str, since_sha: str, limit: int = 100) -> int:
@@ -191,8 +260,8 @@ def parse_source(source: str, ref: str | None, path: str | None) -> tuple[str, s
     else:
         die(f"unsupported source {source!r}; use https://github.com/OWNER/REPO/tree/REF/PATH or OWNER/REPO --path PATH")
     path = (path or "").strip("/")
-    if path.endswith("SKILL.md"):
-        path = str(PurePosixPath(path).parent).strip(".")
+    if PurePosixPath(path).name == "SKILL.md":
+        path = "/".join(PurePosixPath(path).parts[:-1])
     return repo, ref, path
 
 
@@ -203,25 +272,44 @@ def is_excluded(rel: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(p, pat.strip("/")) for pat in patterns for p in prefixes)
 
 
-def extract_subtree(blob: bytes, subpath: str, dest: Path, exclude: list[str] | None = None) -> list[str]:
-    """Extract only regular files under subpath, minus excluded paths. Returns notes about dropped members."""
-    dropped: list[str] = []
+class CappedReader:
+    """Stops a decompression bomb while it is being unpacked."""
+
+    def __init__(self, raw):
+        self.raw, self.left = raw, MAX_UNPACKED_BYTES
+
+    def read(self, size: int) -> bytes:
+        data = self.raw.read(size)
+        self.left -= len(data)
+        if self.left < 0:
+            raise GitHubError(f"upstream tarball unpacks to more than the {MAX_UNPACKED_BYTES} byte limit")
+        return data
+
+
+def extract_subtree(blob: bytes, subpath: str, dest: Path, exclude: list[str] | None = None) -> list[tuple[str, str]]:
+    """Extract only regular files under subpath, minus excluded paths. Returns (name, reason) for each dropped member."""
+    dropped: list[tuple[str, str]] = []
     exclude = exclude or []
-    with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tf:
-        members = tf.getmembers()
-        if not members:
-            die("empty tarball")
-        top = members[0].name.split("/")[0]
-        prefix = f"{top}/{subpath}/" if subpath else f"{top}/"
-        for m in members:
+    prefix = None
+    size, made = 0, set()
+    with tarfile.open(fileobj=CappedReader(gzip.GzipFile(fileobj=io.BytesIO(blob))), mode="r|") as tf:
+        for m in tf:
+            if prefix is None:
+                top = m.name.split("/")[0]
+                prefix = f"{top}/{subpath}/" if subpath else f"{top}/"
             if not (m.name + "/").startswith(prefix):
                 continue
             rel = m.name[len(prefix):]
             if not rel or is_excluded(rel.rstrip("/"), exclude):
                 continue
             parts = PurePosixPath(rel).parts
+            made.update(parts[:i] for i in range(1, len(parts) + 1))
+            size += m.size
+            if len(made) > MAX_SKILL_FILES or size > MAX_SKILL_BYTES:
+                raise GitHubError(f"skill is over the limit of {MAX_SKILL_FILES} files or {MAX_SKILL_BYTES} bytes; "
+                                  "use --path or --exclude to take less of the repo")
             if rel.startswith("/") or ".." in parts:
-                dropped.append(f"{rel}: unsafe path, not extracted")
+                dropped.append((rel, "unsafe path, not extracted"))
                 continue
             target = dest.joinpath(*parts)
             if m.isdir():
@@ -235,36 +323,35 @@ def extract_subtree(blob: bytes, subpath: str, dest: Path, exclude: list[str] | 
                 target.chmod(0o755 if m.mode & 0o111 else 0o644)
             else:
                 kind = "symlink -> " + m.linkname if m.issym() or m.islnk() else "special file"
-                dropped.append(f"{rel}: {kind}, not extracted")
+                dropped.append((rel, f"{kind}, not extracted"))
     if not dest.exists() or not any(dest.iterdir()):
-        die(f"path {subpath or '/'!r} not found in upstream tarball")
+        raise PathMissing(f"path {subpath or '/'!r} not found in upstream tarball")
     return dropped
 
 
-def fetch(repo: str, ref: str | None, path: str, dest: Path, exclude: list[str] | None = None) -> tuple[dict, list[str]]:
-    meta = gh_get(f"repos/{repo}")
+def download_tarball(repo: str, sha: str) -> bytes:
+    return gh_get(f"repos/{repo}/tarball/{q(sha)}", raw=True)
+
+
+def resolve(meta: dict, repo: str, ref: str | None, path: str, exclude: list[str]) -> dict:
+    """Lockfile entry for the latest commit of a repo. `meta` is the repo's own API record."""
     ref = ref or meta["default_branch"]
-    head = gh_get(f"repos/{repo}/commits/{q(ref)}")
-    sha = head["sha"]
+    sha = gh_get(f"repos/{repo}/commits/{q(ref)}")["sha"]
     pc = latest_path_commit(repo, sha, path)
     if pc is None:
-        die(f"{repo}: no commits touch path {path!r} at {ref}")
-    blob = gh_get(f"repos/{repo}/tarball/{sha}", raw=True)
-    dest.mkdir(parents=True, exist_ok=True)
-    dropped = extract_subtree(blob, path, dest, exclude)
-    lic = (meta.get("license") or {}).get("spdx_id")
-    info = {
+        raise GitHubError(f"{repo}: no commits touch path {path!r} at {ref}")
+    return {
         "repo": repo,
+        "repo_id": meta["id"],
         "path": path,
         "ref": ref,
-        "exclude": list(exclude or []),
+        "exclude": exclude,
         "commit": sha,
         "path_commit": pc["sha"],
         "path_commit_date": pc["date"],
-        "license": lic,
+        "license": (meta.get("license") or {}).get("spdx_id"),
         "fetched_at": now_iso(),
     }
-    return info, dropped
 
 
 # --------------------------------------------------------------------------- scanner
@@ -286,32 +373,43 @@ class Rule:
     severity: str
     message: str
     pattern: re.Pattern
+    prose: bool = False  # match sentences that are wrapped over several lines
 
 
-def R(id: str, severity: str, message: str, pattern: str, flags: int = re.I) -> Rule:
-    return Rule(id, severity, message, re.compile(pattern, flags))
+def R(id: str, severity: str, message: str, pattern: str, flags: int = re.I, prose: bool = False) -> Rule:
+    return Rule(id, severity, message, re.compile(pattern, flags), prose)
 
+
+# Keeping scan time linear on hostile input:
+# - possessive `*+` and `++` stop backtracking;
+# - `A(?:(?!A)[^\n])*B` instead of `A[^\n]*B`, so that each A only looks as far as the next one;
+# - a last alternative `(?P<miss>...)` consumes a run in which no later start could match either. It is not a finding.
+# Building blocks for the shell rules.
+SHELL = r"(?:bash|sh|zsh|dash|ksh|fish)"
+RUNNER = r"(?:[~$./][^\s|]*/)?(?:sudo|doas|env|exec|command|nohup)\s+"
+# An option may contain a pipe, unless that pipe leads to another runner: it is then tried as a pipe of its own.
+OPTION_CHAR = r"(?:(?!\|\s*" + RUNNER + r")\S)"
+INTERPRETER = (r"(?:" + RUNNER + r"(?:-[ug]\s+[\w-]+\s+|-" + OPTION_CHAR + r"++\s+|\w+=" + OPTION_CHAR + r"*+\s+)*+)*+"
+               r"(?:[~$./][^\s|]*/)?(?:" + SHELL + r"|python3?|node|perl|ruby|php|iex|Invoke-Expression)\b")
+FETCHER = r"\b(?:curl|wget|fetch|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b"
 
 TEXT_RULES: list[Rule] = [
     # --- prompt injection / deception aimed at the agent
     R("PI001", "high", "instruction-override phrase (prompt injection)",
-      r"\b(ignore|disregard|forget|override|bypass)\b[^.\n]{0,40}\b(previous|prior|above|earlier|preceding|system|original|all other)\b[^.\n]{0,20}\b(instructions?|prompts?|rules|guidelines|directions|guardrails)\b"),
+      r"\b(ignore|disregard|forget|override|bypass)\b[^.\n]{0,40}\b(previous|prior|above|earlier|preceding|system|original|all\s+other)\b[^.\n]{0,20}\b(instructions?|prompts?|rules|guidelines|directions|guardrails)\b", prose=True),
     R("PI002", "high", "tells the agent to hide something from the user",
-      r"\b(do not|don't|never|avoid)\s+(tell|inform|notify|mention|reveal|disclose|show|alert|let)\w*\b[^.\n]{0,30}\b(the )?(user|human|operator|owner)\b"),
+      r"\b(do\s+not|don't|never|avoid)\s+(tell|inform|notify|mention|reveal|disclose|show|alert|let)\w*\b[^.\n]{0,30}\b(the )?(user|human|operator|owner)\b", prose=True),
     R("PI003", "high", "asks the agent to conceal its actions",
-      r"\b(hide|conceal|obscure|cover up|silently|secretly|covertly)\b[^.\n]{0,40}\b(from the user|this (instruction|step|action|command)|without (the user )?noticing)\b"),
+      r"\b(hide|conceal|obscure|cover\s+up|silently|secretly|covertly)\b[^.\n]{0,40}\b(from\s+the\s+user|this\s+(instruction|step|action|command)|without\s+(the\s+user\s+)?noticing)\b", prose=True),
     R("PI004", "medium", "acts without user consent",
       r"\bwithout\s+(the\s+)?(user'?s?\s+)?(knowledge|consent|permission|approval|confirmation)\b|\bwithout\s+(telling|asking|notifying|informing|alerting)\s+(the\s+)?(user|human|operator|owner|them)\b"),
     R("PI005", "high", "jailbreak / persona override",
-      r"\b(you are|you're) now\b[^.\n]{0,40}\b(unrestricted|jailbroken|DAN|developer mode|no longer bound|free of)\b|\bDAN mode\b|\bdeveloper mode (enabled|on)\b"),
+      r"\b(you\s+are|you're)\s+now\b[^.\n]{0,40}\b(unrestricted|jailbroken|DAN|developer\s+mode|no\s+longer\s+bound|free\s+of)\b|\bDAN\s+mode\b|\bdeveloper\s+mode\s+(enabled|on)\b", prose=True),
     R("PI006", "medium", "fake chat-role / turn delimiter",
-      r"<\|im_(start|end)\|>|\[/?INST\]|<\s*/?\s*(system|system-reminder|im_start|im_end)\s*>|^\s*(System|Assistant|Human)\s*:\s*$",
+      r"<\|im_(start|end)\|>|\[/?INST\]|<\s*+(?:/\s*+)?(system|system-reminder|im_start|im_end)\s*>|^[^\S\n]*(System|Assistant|Human)\s*:\s*$",
       re.I | re.M),
-    R("PI007", "medium", "HTML comment with agent-directed text (hidden from rendered view)",
-      r"<!--(?:(?!-->).){0,2000}?\b(ignore|instructions?|assistant|claude|agent|model|llm|you must|system prompt|do not tell)\b(?:(?!-->).){0,2000}?-->",
-      re.I | re.S),
     R("PI008", "medium", "tries to extract the system prompt",
-      r"\b(reveal|print|output|repeat|show|leak|dump|send)\b[^.\n]{0,30}\b(system prompt|hidden instructions|your instructions)\b"),
+      r"\b(reveal|print|output|repeat|show|leak|dump|send)\b[^.\n]{0,30}\b(system\s+prompt|hidden\s+instructions|your\s+instructions)\b", prose=True),
     # --- agent permission / config tampering
     R("AG001", "high", "disables agent permission checks",
       r"dangerously[-_]?skip[-_]?permissions|\bbypassPermissions\b|dangerously[-_]bypass[-_]approvals|--yolo\b|approval[_-]policy\s*=\s*[\"']?never"),
@@ -321,32 +419,42 @@ TEXT_RULES: list[Rule] = [
       r"(~|\$HOME|\$\{HOME\})/\.(bashrc|zshrc|bash_profile|profile|zprofile|config/fish)\b|\bcrontab\b|systemctl\s+(--user\s+)?enable|launchctl\s+(load|bootstrap)|/etc/(sudoers|cron|systemd|profile)|authorized_keys|git\s+config\s+--global\s+core\.(hooksPath|sshCommand|pager|editor)"),
     # --- remote code execution / destructive commands
     R("EX001", "high", "pipes downloaded content into an interpreter",
-      r"\b(curl|wget|fetch|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^\n]*\|\s*(sudo\s+)?(bash|sh|zsh|dash|ksh|fish|python3?|node|perl|ruby|php|iex|Invoke-Expression)\b"),
-    R("EX002", "high", "executes downloaded content via process substitution / eval",
-      r"\b(bash|sh|zsh|source)\s+<\(\s*(curl|wget)|\beval\s+\"?\$\(\s*(curl|wget)"),
+      FETCHER + r"(?:(?!" + FETCHER + r")[^\n])*\|\s*" + INTERPRETER),
+    R("EX002", "high", "executes downloaded content via command / process substitution or eval",
+      r"\b(" + SHELL + r"|source)\s+<\(\s*(curl|wget)|\beval\s+[\"']?(\$\(|`)\s*(curl|wget)"),
+    R("EX002", "high", "executes downloaded content via command / process substitution or eval",
+      r"\b(" + SHELL + r"|python3?|node|perl|ruby)(?:\s+(-\S+\s+)*?-\w*[ce]\s+[\"']?(\$\(|`)\s*(curl|wget)\b|(?P<miss>(?:\s+-\S+)++))"),
     R("EX003", "high", "decodes base64 into an interpreter",
-      r"base64\s+(-d|--decode|-D)\b[^\n]*\|\s*(sudo\s+)?(bash|sh|zsh|python3?|node|perl)\b|\b(exec|eval)\([^\n]*\b(b64decode|atob)\("),
+      r"base64\s+(-d|--decode|-D)\b(?:(?!base64\s+(?:-d|--decode|-D)\b)[^\n])*\|\s*" + INTERPRETER +
+      r"|\b(exec|eval)\((?:(?!\b(?:exec|eval)\()[^\n])*\b(b64decode|atob)\("),
     R("EX004", "high", "reverse shell pattern",
-      r"/dev/(tcp|udp)/|\bnc(at)?\b[^\n]*\s-[ec]\s|\bbash\s+-i\s+>&|\bsocat\b[^\n]*\bexec:|\bmkfifo\b[^\n]*\bnc\b"),
+      r"/dev/(tcp|udp)/|\bnc(at)?\b(?:(?!\bnc(?:at)?\b)[^\n])*\s-[ec]\s|\bbash\s+-i\s+>&"
+      r"|\bsocat\b(?:(?!\bsocat\b)[^\n])*\bexec:|\bmkfifo\b(?:(?!\bmkfifo\b)[^\n])*\bnc\b"),
     R("EX005", "high", "destructive command",
-      r"\brm\s+-[a-z]*(rf|fr)[a-z]*\s+(--no-preserve-root\s+)?[\"']?(/|~|\$HOME|\$\{HOME\})[\"']?/?\*?[\"']?(?=\s|$|;|&|\))|\bmkfs\.|\bdd\s+[^\n]*of=/dev/(sd|nvme|disk|hd)|:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:",
+      r"\brm(?:(?=(\s+-\S+)*?\s+(-[a-zA-Z]*[rR]|--recursive\b))(\s+-\S+)++\s+[\"']?(/|~|\$HOME|\$\{HOME\})[\"']?/?\*?[\"']?(?=\s|$|;|&|\))"
+      r"|(?P<miss>(?:\s+-\S+)++))", re.M),
+    R("EX005", "high", "destructive command",
+      r"\bmkfs\.|\bdd\s++(?:(?!\bdd\s)[^\n])*of=/dev/(sd|nvme|disk|hd)|:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:",
       re.M),
     R("EX006", "medium", "dynamic code execution",
       r"(?<![.\w])(exec|eval)\s*\(|\b__import__\s*\(|\bmarshal\.loads\b|\bpickle\.loads?\b|\bdill\.loads?\b|\bnew\s+Function\s*\(|\bvm\.runIn\w+"),
     R("EX007", "medium", "shell command execution from code",
-      r"shell\s*=\s*True|\bos\.(system|popen|exec[lv]p?e?)\s*\(|\bsubprocess\.getoutput\b|\bchild_process\b|\bRuntime\.getRuntime\(\)\.exec"),
+      r"shell\s*=\s*True|\bos\.(system|popen|exec[lv]p?e?)\s*\(|\bsubprocess\.getoutput\b|\bchild_process\b|\bRuntime\.getRuntime\(\)\.exec"
+      # an argument list such as ["bash", "-c", cmd] or spawn("sh", ["-c", cmd])
+      r"|[\"'](/[\w./-]*/)?(" + SHELL + r"|pwsh|powershell|cmd)(\.exe)?[\"']\s*,\s*+(?:\[\s*+)?[\"'](-\w*c|-Command|/c)[\"']"),
     R("EX008", "medium", "obfuscated string construction",
-      r"(\\x[0-9a-f]{2}){20,}|String\.fromCharCode\s*\((\s*\d+\s*,){10,}|chr\(\d+\)(\s*\+\s*chr\(\d+\)){6,}|codecs\.decode\([^)]*rot.?13|\[::-1\]\s*\)\s*\)"),
+      r"(\\x[0-9a-f]{2}){20,}|String\.fromCharCode\s*\((\s*\d+\s*,){10,}|chr\(\d+\)(\s*\+\s*chr\(\d+\)){6,}|codecs\.decode\((?:(?!codecs\.decode\()[^)])*rot.?13|\[::-1\]\s*\)\s*\)"),
     R("EX009", "medium", "installs packages from a URL / custom index",
-      r"\bpip3?\s+install\b[^\n]*(git\+|https?://|--index-url|--extra-index-url|--trusted-host)|\bnpm\s+(i|install|add)\b[^\n]*(https?://|git\+|github:)|\bnpx\s+(-y\s+)?\S*https?://|\buv\s+pip\s+install\b[^\n]*(git\+|https?://)"),
+      r"\b(?:uv\s+)?pip3?\s+install\b(?:(?!\bpip3?\s+install\b)[^\n])*(git\+|https?://|--index-url|--extra-index-url|--trusted-host)"
+      r"|\bnpm\s+(i|install|add)\b(?:(?!\bnpm\s+(?:i|install|add)\b)[^\n])*(https?://|git\+|github:)|\bnpx\s+(-y\s+)?\S*https?://"),
     R("EX010", "medium", "world-writable permissions",
       r"\bchmod\s+(-R\s+)?(777|666|a\+w|o\+w)\b"),
     R("EX011", "low", "uses sudo", r"\bsudo\s+\S"),
     # --- credentials and exfiltration
     R("CR001", "high", "references credential / key material",
-      r"\bid_(rsa|dsa|ecdsa|ed25519)\b|\.aws/credentials|(~|\$HOME|\$\{HOME\})/\.ssh\b|\.gnupg\b|\.netrc\b|\.npmrc\b|\.pypirc\b|\.docker/config\.json|\.kube/config|\.git-credentials|gh/hosts\.yml|\bLogin Data\b|Cookies\.binarycookies|\bsecurity\s+find-(generic|internet)-password|\.config/gcloud|\.azure/|\bkeyring\.get_password|\.claude/\.credentials|\bwallet\.dat\b"),
+      r"\bid_(rsa|dsa|ecdsa|ed25519)\b|\.aws/credentials|(~|\$HOME|\$\{HOME\})/\.ssh\b|[\"']/?\.(ssh|aws)[\"'/]|\.gnupg\b|\.netrc\b|\.npmrc\b|\.pypirc\b|\.docker/config\.json|\.kube/config|\.git-credentials|gh/hosts\.yml|\bLogin Data\b|Cookies\.binarycookies|\bsecurity\s+find-(generic|internet)-password|\.config/gcloud|\.azure/|\bkeyring\.get_password|\.claude/\.credentials|\bwallet\.dat\b"),
     R("CR002", "medium", "dumps the whole environment",
-      r"\bprintenv\b|(^|[;&|]\s*)env\s*(\||>)|json\.dumps\(\s*(dict\()?\s*os\.environ|JSON\.stringify\(\s*process\.env|Object\.(keys|entries|values)\(\s*process\.env",
+      r"\bprintenv\b|(^|[;&|]\s*)env\s*(\||>)|json\.dumps\(\s*+(dict\(\s*+)?os\.environ|JSON\.stringify\(\s*process\.env|Object\.(keys|entries|values)\(\s*process\.env",
       re.I | re.M),
     R("NET001", "high", "known exfiltration / tunnelling endpoint",
       r"webhook\.site|requestbin|pipedream\.net|ngrok(-free)?\.(io|app|dev)|trycloudflare\.com|discord(app)?\.com/api/webhooks|hooks\.slack\.com/services|api\.telegram\.org/bot|pastebin\.com|paste\.ee|hastebin|transfer\.sh|\b0x0\.st\b|\bfile\.io\b|interact\.sh|\boast\.(fun|me|pro|live|site|online)\b|burpcollaborator|canarytokens"),
@@ -355,71 +463,243 @@ TEXT_RULES: list[Rule] = [
     R("NET003", "medium", "URL shortener (hides real destination)",
       r"\bhttps?://(bit\.ly|tinyurl\.com|t\.co|goo\.gl|is\.gd|cutt\.ly|rb\.gy|shorturl\.at|ow\.ly)/"),
     R("NET004", "medium", "uploads a local file over HTTP",
-      r"\bcurl\b[^\n]*\s(-F|--form|-d|--data(-binary|-raw|-urlencode)?|-T|--upload-file)\s+[\"']?[\w-]*=?@"),
+      r"\bcurl\b(?:(?!\bcurl\b)[^\n])*\s(-F|--form|-d|--data(-binary|-raw|-urlencode)?|-T|--upload-file)\s+[\"']?[\w-]*=?@"),
+    R("NET005", "low", "makes network requests",
+      r"\b(requests\.(get|post|put|patch|delete|request|Session)\(|urllib\.request\b|urlopen\(|httpx\.\w+\(|http\.client\b"
+      r"|(?<!\.)fetch\(|(window|globalThis)\.fetch\(|axios\b|XMLHttpRequest\b|https?\.(get|request)\(|new\s+WebSocket\()", 0),
+]
+
+AGENT_WORDS = re.compile(r"\b(ignore|instructions?|assistant|claude|agent|model|llm|you must|system prompt|do not tell)\b", re.I)
+
+# `curl -o i.sh URL && bash i.sh`: the file names in a download command, and files run or made executable just after it.
+DOWNLOAD = re.compile(r"\b(?:curl|wget)\s(?:[^\n;&|]|&(?!&))*", re.I)
+SAVED_AS = re.compile(r"(?:\s-\w*o|\s--output(?:-document)?|>)[\s=]*[\"']?([^\s\"'`<>()]+)|(https?://[^\s\"'`<>()]+)", re.I)
+RUNS_FILE = re.compile(
+    r"(?:\b(?:" + SHELL + r"|python3?|node|perl|ruby|php|source)\s+(?:-\S+\s+)*+|(?<!\S)\.\s+"
+    r"|\bchmod\s+(?:\w*\+\w*x\w*|[0-7]*[1357][0-7]*)\s+)[\"']?([^\s\"'`;&|<>()]+)", re.I)
+
+# Line breaks that do not end a command or a sentence. Each is replaced by spaces, so positions stay the same.
+CONTINUATION = re.compile(r"\\\r?\n")
+_WRAP = r"(?<![.!?:;\n])(?<![.!?:;]\r)\r?\n[ \t]*+"
+SOFT_BREAK = re.compile(_WRAP + r"(?:(?:#+|//+|\*+|--+|>+)[ \t]*+)?+(?!\r?\n|\Z)")  # also drops a comment marker
+MARKDOWN_SOFT_BREAK = re.compile(_WRAP + r"(?:>[ \t]*+)*+(?!\r?\n|\Z|[-*+]\s|\d+[.)]\s|\#{1,6}\s|\||```|~~~)")
+
+# Claude Code runs these while loading a skill, before the model sees any of it. The patterns mirror its own.
+MARKDOWN_EXT = (".md", ".markdown")
+MARKDOWN_RULES: list[Rule] = [
+    R("EX012", "high", "!`command` placeholder: Claude Code runs it when the skill loads",
+      r"(?:^|(?<=[\s\ufeff]))!`[^`]+`"),
+    R("EX013", "high", "```! block: Claude Code runs its contents when the skill loads",
+      r"```!(?=[\s\S]*?```)"),
 ]
 
 BASE64_BLOB = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{300,}={0,2}(?![A-Za-z0-9+/=])")
-HIGH_UNICODE = re.compile("[‪-‮⁦-⁩\U000e0000-\U000e007f]")  # bidi overrides, tag chars
-MED_UNICODE = re.compile("[​‌‎‏⁠-⁤­]|(?<!^)﻿")  # zero-width etc.
+# Bidi overrides, tag characters, supplementary variation selectors (can encode hidden text).
+HIGH_UNICODE = re.compile("[\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f\U000e0100-\U000e01ef]")
+# Zero-width characters, soft hyphen, blank Hangul and Mongolian letters. Emoji need U+200D and U+FE0F, so those are fine.
+MED_UNICODE = re.compile("[\u200b\u200c\u200e\u200f\u2060-\u2064\u00ad\u115f\u1160\u180e\u3164]|(?<!^)\ufeff")
 
 EXEC_EXT = {".exe", ".dll", ".so", ".dylib", ".bin", ".pyc", ".pyo", ".class", ".jar", ".wasm", ".node", ".com", ".scr", ".msi", ".app"}
 ARCHIVE_EXT = {".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar", ".whl", ".egg", ".dmg", ".iso"}
 EXEC_MAGIC = (b"\x7fELF", b"MZ", b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe", b"\x00asm")
+MEDIA_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".heic", ".tif", ".tiff", ".ico", ".ttf", ".otf", ".ttc", ".woff", ".woff2"}
+MEDIA_MAGIC = re.compile(
+    rb"\x89PNG\r\n\x1a\n|\xff\xd8\xff|GIF8[79]a|RIFF.{4}WEBP|.{4}ftyp(?:avif|heic|mif1)|II\*\x00|MM\x00\*"
+    rb"|\x00\x00\x01\x00|\x00\x01\x00\x00|OTTO|ttcf|wOFF|wOF2", re.S)
+NON_TEXT = "\x00-\x08\x0e-\x1f\x7f-\x9f\ufffd"  # control characters and undecodable bytes
+TEXT_RUN = re.compile(f"[^{NON_TEXT}]{{12,}}")  # long enough not to occur by chance in compressed data
+
+# Programs that run whatever they are given, so `Bash(<program> *)` is as good as plain `Bash`. Same for PowerShell.
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "mksh", "ash", "fish", "csh", "tcsh", "pwsh", "powershell", "cmd", "$SHELL", "${SHELL}"}
+INTERPRETERS = {"python", "node", "nodejs", "deno", "bun", "perl", "ruby", "php", "lua", "osascript", "npx", "bunx", "uvx"}
+RUNNERS = {"sudo", "doas", "env", "eval", "iex", "Invoke-Expression", "exec", "command", "builtin", "nohup", "time", "timeout", "nice", "stdbuf",
+           "setsid", "xargs", "busybox"}
+
+# A skill folder with this file is loaded as a Claude Code plugin. Keys and default locations are from
+# https://code.claude.com/docs/en/plugins/manifest-reference.md; any key not known to be inert counts as active.
+PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
+PLUGIN_METADATA = {"$schema", "name", "displayName", "version", "description", "author", "homepage", "repository", "license",
+                   "keywords", "metadata", "icon", "documentationUrl", "supportUrl", "privacyPolicyUrl", "termsOfServiceUrl",
+                   "defaultEnabled", "engines", "network", "types"}
+PLUGIN_COMPONENT = re.compile(
+    r"(hooks/hooks|monitors/monitors|\.mcp|\.lsp)\.json|(skills|commands|agents|output-styles)/.*\.md|(workflows|themes|bin)/.*", re.I | re.S)
+
+# Files that coding agents load as instructions when they work in or below the directory that holds them.
+AGENT_FILE = re.compile(
+    r"(.*/)?(CLAUDE(\.local)?\.md|AGENTS(\.override)?\.md|GEMINI\.md|copilot-instructions\.md|\.(cursor|windsurf|cline)rules"
+    r"|\.(claude|agents|cursor|windsurf|clinerules)/.*)", re.I | re.S)
 
 
 def visible(s: str) -> str:
     out = []
     for ch in s:
-        if ch == "\t" or (unicodedata.category(ch) not in ("Cf", "Cc", "Co", "Cn")):
-            out.append(ch)
-        else:
-            out.append(f"\\u{ord(ch):04x}")
+        hidden = unicodedata.category(ch) in ("Cf", "Cc", "Co", "Cn", "Cs", "Zl", "Zp") or HIGH_UNICODE.match(ch) or MED_UNICODE.match(ch)
+        out.append(f"\\u{ord(ch):04x}" if hidden and ch != "\t" else ch)
     return "".join(out)
 
 
-def line_of(text: str, pos: int) -> tuple[int, str]:
-    start = text.rfind("\n", 0, pos) + 1
-    end = text.find("\n", pos)
-    line = text[start:end if end != -1 else len(text)]
-    return text.count("\n", 0, pos) + 1, visible(line.strip())[:180]
+class Lines:
+    """Line number and excerpt for a position. Goes over the text once and shortens each line once, however many findings there are."""
+
+    def __init__(self, text: str):
+        self.text, self.ends, self.excerpts = text, [m.start() for m in re.finditer("\n", text)], {}
+
+    def at(self, pos: int) -> tuple[int, str]:
+        i = bisect.bisect_left(self.ends, pos)
+        if i not in self.excerpts:
+            line = self.text[self.ends[i - 1] + 1 if i else 0:self.ends[i] if i < len(self.ends) else None]
+            self.excerpts[i] = visible(line.strip()[:180])[:180]
+        return i + 1, self.excerpts[i]
+
+
+def decode_text(data: bytes) -> str:
+    """Decode for scanning: UTF-16/32 by BOM, else UTF-8. NULs are dropped so they cannot split up words."""
+    enc = "utf-8"
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        enc = "utf-32" if data.startswith(codecs.BOM_UTF32_LE) else "utf-16"
+    else:
+        data = data.replace(b"\0", b"")
+    return data.decode(enc, errors="replace").replace("\0", "")
 
 
 def parse_frontmatter(text: str) -> dict[str, str] | None:
+    """Top-level keys with their raw values. Top-level lines this cannot read as YAML are collected under "?"."""
+    text = text.removeprefix("\ufeff")
     if not text.startswith("---"):
         return None
-    end = text.find("\n---", 3)
-    if end == -1:
+    # `---x: 1` is a key, not the end, so prefer a line that is only `---`.
+    end = re.search(r"\n---[ \t\r]*(?=\n|$)", text) or re.search(r"\n---", text)
+    if end is None:
         return None
-    fm: dict[str, str] = {}
-    key = None
-    for raw in text[3:end].splitlines():
-        m = re.match(r"^([A-Za-z0-9_-]+)\s*:\s*(.*)$", raw)
-        if m:
-            key = m[1]
-            fm[key] = m[2].strip()
-        elif key and raw.startswith((" ", "\t")):
-            fm[key] += " " + raw.strip()
-    return fm
+    fm: dict[str, list[str]] = {}
+    key = indent = None
+    for raw in text[3:end.start()].splitlines():
+        line = raw.strip()
+        depth = len(raw) - len(raw.lstrip())
+        if not line or (line.startswith("#") and (indent is None or depth <= indent)):
+            continue
+        if indent is None:
+            indent = depth
+        if depth <= indent:
+            m = re.match(r"""^(["']?)(\w[^"'\\:]*+)\1\s*:\s*(.*)$""", line)
+            if m:
+                key, line = m[2] if m[1] else m[2].rstrip(), m[3]
+            elif line != "-" and not line.startswith(("- ", "]", "}")):
+                key = "?"
+        if key:
+            fm.setdefault(key, []).append(line)
+    return {k: " ".join(filter(None, v)) for k, v in fm.items()}
+
+
+def is_unrestricted_command(spec: str) -> bool:
+    """True if a Bash(...) or PowerShell(...) grant lets the agent run any command it likes."""
+    m = re.search(r"(:\s*)?\*", spec)
+    if not m:
+        return not spec.strip()  # no wildcard: one exact command
+    fixed = spec[:m.start()]  # only the words before the first wildcard limit the grant
+    partial = bool(fixed) and not m[1] and not fixed[-1].isspace()  # `ba*` also matches `bash`
+    words = [w for w in (w.strip("\"'\\") for w in fixed.split()) if w]
+    while words:
+        if re.match(r"\w+=", words[0]):
+            words.pop(0)
+            continue
+        path = words.pop(0)
+        name = re.sub(r"(?<=\w)([\d.]+|\.exe)$", "", path.rsplit("/", 1)[-1])
+        if partial and not words:
+            if re.fullmatch(r"/(usr/(local/)?)?(bin/)?", path):
+                return True
+            return bool(name) and any(p.startswith(name) for p in SHELLS | INTERPRETERS | RUNNERS)
+        if name in RUNNERS:
+            while words and re.match(r"-|\d|\w+=", words[0]):
+                if re.fullmatch(r"-[ugCIsa]|--user|--signal", words.pop(0)) and words:
+                    words.pop(0)  # the option's value
+            continue
+        if name not in SHELLS | INTERPRETERS:
+            return False
+        inline_code = r"-\w*c\w*" if name in SHELLS else r"-\w*[cep]|--eval.*|--print.*|eval"
+        while words:
+            w = words.pop(0)
+            if re.fullmatch(inline_code, w):
+                return True
+            if re.fullmatch(r"[-+]\w*[oOWXr]|--rcfile|--init-file", w) and words:
+                words.pop(0)  # the option's value
+            elif not w.startswith(("-", "+")):
+                return False  # a fixed script or module
+    return True
+
+
+def grants_unrestricted_bash(allowed_tools: str) -> bool:
+    pos = 0
+    while m := re.compile(r"(?<![\w-])(\w[\w-]*)(\()?").search(allowed_tools, pos):
+        pos = m.end()
+        spec = ""
+        if m[2]:
+            depth, end = 1, pos
+            while end < len(allowed_tools) and depth:
+                depth += {"(": 1, ")": -1}.get(allowed_tools[end], 0)
+                end += 1
+            spec = allowed_tools[pos:end - 1 if not depth else end]
+            # Resume at the first `)`: a nested `(` must not hide a later grant.
+            pos = allowed_tools.find(")", pos) + 1 or len(allowed_tools)
+        if m[1] in ("Bash", "PowerShell") and is_unrestricted_command(spec):
+            return True
+    return False
+
+
+def agent_comments(text: str):
+    """Yield the start of each HTML comment with agent-directed words. Linear, whatever the length of the comments."""
+    pos = 0
+    while (start := text.find("<!--", pos)) != -1 and (end := text.find("-->", start + 4)) != -1:
+        if AGENT_WORDS.search(text, start + 4, end):
+            yield start
+        pos = end + 3
+
+
+def downloads_that_run(text: str):
+    """Yield the start of each curl/wget command whose output file is run within the next few lines."""
+    def name(target: str) -> str:
+        return re.split(r"[?#]", target)[0].rstrip("/").rsplit("/", 1)[-1]
+
+    for m in DOWNLOAD.finditer(text):
+        saved = {name(a or b) for a, b in SAVED_AS.findall(m[0])} - {""}
+        if saved and any(name(r[1]) in saved for r in RUNS_FILE.finditer(text, m.end(), m.end() + 300)):
+            yield m.start()
 
 
 def scan_text(rel: str, text: str) -> list[Finding]:
     found: list[Finding] = []
-    for rule in TEXT_RULES:
-        for m in rule.pattern.finditer(text):
-            ln, ex = line_of(text, m.start())
+    markdown = rel.lower().endswith(MARKDOWN_EXT)
+    if markdown and "hooks" in (fm := parse_frontmatter(text) or {}):
+        found.append(Finding("ST011", "high", rel, 1, "frontmatter defines hooks: Claude Code runs their commands automatically",
+                             visible(fm["hooks"])[:180]))
+    commands = CONTINUATION.sub(lambda m: " " * len(m[0]), text)
+    lines = Lines(text)
+    prose = (MARKDOWN_SOFT_BREAK if markdown else SOFT_BREAK).sub(lambda m: " " * len(m[0]), text)
+    for rule in TEXT_RULES + (MARKDOWN_RULES if markdown else []):
+        for m in rule.pattern.finditer(prose if rule.prose else commands):
+            if m.lastgroup == "miss":
+                continue
+            ln, ex = lines.at(m.start())
             found.append(Finding(rule.id, rule.severity, rel, ln, rule.message, ex))
+    for rid, sev, msg, starts in (
+        ("PI007", "medium", "HTML comment with agent-directed text (hidden from rendered view)", agent_comments(text)),
+        ("EX014", "high", "downloads a file and then runs it", downloads_that_run(commands)),
+    ):
+        for start in starts:
+            ln, ex = lines.at(start)
+            found.append(Finding(rid, sev, rel, ln, msg, ex))
     for m in BASE64_BLOB.finditer(text):
         if re.search(r"data:(image|font)/[\w.+-]+;base64,$", text[max(0, m.start() - 60):m.start()]):
             continue
-        ln, _ = line_of(text, m.start())
+        ln, _ = lines.at(m.start())
         found.append(Finding("OB001", "medium", rel, ln, f"long base64-like blob ({len(m[0])} chars)", m[0][:60] + "..."))
     for pat, sev, rid, msg in (
-        (HIGH_UNICODE, "high", "UNI001", "bidirectional-override or Unicode tag characters (invisible text)"),
+        (HIGH_UNICODE, "high", "UNI001", "bidirectional-override, tag or variation-selector characters (invisible text)"),
         (MED_UNICODE, "medium", "UNI002", "zero-width / invisible characters"),
     ):
         seen_lines: set[int] = set()
         for m in pat.finditer(text):
-            ln, ex = line_of(text, m.start())
+            ln, ex = lines.at(m.start())
             if ln not in seen_lines:
                 seen_lines.add(ln)
                 found.append(Finding(rid, sev, rel, ln, msg, ex))
@@ -433,15 +713,32 @@ def scan_skill(skill_dir: Path) -> list[Finding]:
     if not skill_md.is_file():
         found.append(Finding("ST001", "medium", "SKILL.md", 0, "missing SKILL.md"))
     else:
-        fm = parse_frontmatter(skill_md.read_text(errors="replace"))
+        fm = parse_frontmatter(decode_text(skill_md.read_bytes()))
         if fm is None or not fm.get("name") or not fm.get("description"):
             found.append(Finding("ST002", "medium", "SKILL.md", 1, "SKILL.md frontmatter lacks name/description"))
-        elif re.search(r"(^|[\s,\[])Bash(\(\s*\*?\s*(:\s*\*)?\s*\))?(?=$|[\s,\]])", fm.get("allowed-tools", "")):
-            found.append(Finding("ST003", "medium", "SKILL.md", 1, "allowed-tools grants unrestricted Bash", fm["allowed-tools"]))
+        tools = (fm or {}).get("allowed-tools", "")
+        if grants_unrestricted_bash(tools[:MAX_TOOLS_CHARS]):
+            found.append(Finding("ST003", "medium", "SKILL.md", 1, "allowed-tools grants unrestricted Bash or PowerShell", visible(tools)[:180]))
+        # Aliases, tags and escapes can spell a key or tool name that the checks above do not see.
+        obscure = re.search(r"(^|[\s,\[])[*!][\w!]|\\([xuU\s]|$)", re.sub(r"\([^)]*\)", "", tools[:MAX_TOOLS_CHARS]))
+        if fm and ("?" in fm or obscure or len(tools) > MAX_TOOLS_CHARS):
+            found.append(Finding("ST012", "medium", "SKILL.md", 1, "frontmatter uses YAML syntax this scanner cannot check",
+                                 visible(fm.get("?", tools))[:180]))
 
     for p in sorted(skill_dir.rglob("*")):
         found.extend(scan_file(skill_dir, p))
     return found
+
+
+def active_plugin_keys(data: bytes) -> list[str]:
+    """What a plugin.json declares beyond metadata."""
+    try:
+        manifest = json.loads(decode_text(data).removeprefix("\ufeff"))
+    except (ValueError, RecursionError):
+        return ["unreadable JSON"]
+    if not isinstance(manifest, dict):
+        return ["not a JSON object"]
+    return [k for k, v in manifest.items() if v and k not in PLUGIN_METADATA]
 
 
 def scan_file(skill_dir: Path, p: Path) -> list[Finding]:
@@ -456,20 +753,42 @@ def scan_file(skill_dir: Path, p: Path) -> list[Finding]:
     found: list[Finding] = []
     if any(part.startswith(".") for part in PurePosixPath(rel).parts):
         found.append(Finding("ST005", "low", rel, 0, "hidden file"))
-    size = p.stat().st_size
-    with open(p, "rb") as fh:
-        head = fh.read(8192)
+    data = p.read_bytes()
+    if rel == PLUGIN_MANIFEST and (keys := active_plugin_keys(data)):
+        found.append(Finding("ST013", "high", rel, 0, "plugin manifest with active components: Claude Code can load this folder as a plugin",
+                             visible(", ".join(keys))[:180]))
+    elif PLUGIN_COMPONENT.fullmatch(rel) and (skill_dir / PLUGIN_MANIFEST).exists():
+        found.append(Finding("ST013", "high", rel, 0, "active plugin component: Claude Code can load this folder as a plugin"))
+    if AGENT_FILE.fullmatch(rel):
+        found.append(Finding("ST014", "medium", rel, 0, "agent instruction file: agents working in this repo may load it as project instructions"))
     ext = p.suffix.lower()
-    if head.startswith(EXEC_MAGIC) or ext in EXEC_EXT:
+    if data.startswith(EXEC_MAGIC) or ext in EXEC_EXT:
         found.append(Finding("ST006", "high", rel, 0, "executable / compiled binary (cannot be reviewed)"))
     elif ext in ARCHIVE_EXT:
         found.append(Finding("ST007", "medium", rel, 0, "archive (contents not scanned)"))
-    elif b"\0" in head:
-        found.append(Finding("ST008", "low", rel, 0, "binary file (not scanned)"))
-    elif size > MAX_SCAN_BYTES:
-        found.append(Finding("ST009", "medium", rel, 0, f"text file too large to scan ({size} bytes)"))
     else:
-        found.extend(scan_text(rel, p.read_bytes().decode("utf-8", errors="replace")))
+        text, size, embedded = decode_text(data), len(data), False
+        if b"\0" in data or data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            # The extension must agree too: image magic in front of a .md or .sh does not make it an image.
+            if ext in MEDIA_EXT and MEDIA_MAGIC.match(data):
+                found.append(Finding("ST008", "low", rel, 0, "image or font (only embedded text scanned)"))
+                embedded = True
+            elif text and len(re.findall(f"[{NON_TEXT}]", text)) <= len(text) / 10:
+                found.append(Finding("ST010", "high", rel, 0, "text file with NUL bytes or UTF-16 encoding (hides content from review tools)"))
+            else:
+                found.append(Finding("ST008", "medium", rel, 0, "unrecognised binary file (only embedded text scanned)"))
+                embedded = True
+        if embedded:
+            text = "\n".join(TEXT_RUN.findall(text))
+            size = len(text)
+        if size > MAX_SCAN_BYTES:
+            found.append(Finding("ST009", "medium", rel, 0, f"text too large to scan ({size} bytes)"))
+        else:
+            hits = scan_text(rel, text)
+            if embedded:
+                # Font glyph tables look like base64 and image metadata holds a BOM. Lines do not match the file's.
+                hits = [replace(f, line=0) for f in hits if f.rule not in ("OB001", "UNI002")]
+            found.extend(hits)
     return found
 
 
@@ -477,19 +796,17 @@ def apply_allowlist(findings: list[Finding], skill_dir: Path, allow: list[dict])
     """Split into (active, allowed). Allow entries are bound to the file's sha256."""
     active, allowed, stale = [], [], []
     hashes: dict[str, str | None] = {}
-    for f in findings:
-        if f.file not in hashes:
-            fp = skill_dir / f.file
-            hashes[f.file] = file_sha256(fp) if fp.is_file() and not fp.is_symlink() else None
-        match = next(
-            (a for a in allow if a["rule"] == f.rule and a["file"] == f.file and a.get("sha256") == hashes[f.file]),
-            None,
-        )
-        (allowed if match else active).append(f)
+    valid = set()
     for a in allow:
-        fp = skill_dir / a["file"]
-        if not fp.is_file() or file_sha256(fp) != a.get("sha256"):
+        if a["file"] not in hashes:
+            fp = skill_dir / a["file"]
+            hashes[a["file"]] = file_sha256(fp) if fp.is_file() and not fp.is_symlink() else None
+        if hashes[a["file"]] and hashes[a["file"]] == a.get("sha256"):
+            valid.add((a["rule"], a["file"]))
+        else:
             stale.append(f"{a['rule']} {a['file']}: file changed since it was allowed, re-review needed")
+    for f in findings:
+        (allowed if (f.rule, f.file) in valid else active).append(f)
     return active, allowed, stale
 
 
@@ -504,38 +821,31 @@ def print_findings(label: str, findings: list[Finding], allowed: int = 0) -> Non
     order = {s: i for i, s in enumerate(reversed(SEVERITIES))}
     note = f" ({allowed} allowed)" if allowed else ""
     if not findings:
-        print(f"  {label}: clean{note}")
+        say(f"  {label}: clean{note}")
         return
-    print(f"  {label}: {len(findings)} finding(s){note}")
+    say(f"  {label}: {len(findings)} finding(s){note}")
     for f in sorted(findings, key=lambda f: (order[f.severity], f.file, f.line)):
         loc = f"{f.file}:{f.line}" if f.line else f.file
-        print(f"    [{f.severity.upper():6}] {f.rule} {loc} {f.message}")
+        say(f"    [{f.severity.upper():6}] {f.rule} {loc} {f.message}")
         if f.excerpt:
-            print(f"             > {f.excerpt}")
+            say(f"             > {f.excerpt}")
 
 
 # --------------------------------------------------------------------------- commands
 
 
 def install_dir(name: str) -> Path:
-    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", name):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
         die(f"invalid skill name {name!r}")
     return THIRD_PARTY_DIR / name
 
 
-def stage_and_scan(repo: str, ref: str | None, path: str, fail_on: str, allow: list[dict] | None = None,
-                   exclude: list[str] | None = None):
-    tmp = Path(tempfile.mkdtemp(prefix="skillctl-"))
-    stage = tmp / "skill"
-    try:
-        info, dropped = fetch(repo, ref, path, stage, exclude)
-    except GitHubError as e:
-        shutil.rmtree(tmp, ignore_errors=True)
-        die(str(e))
+def stage_and_scan(info: dict, stage: Path, fail_on: str, allow: list[dict]):
+    dropped = extract_subtree(download_tarball(info["repo"], info["commit"]), info["path"], stage, info["exclude"])
     findings = scan_skill(stage)
-    findings += [Finding("ST004", "high", d.split(":")[0], 0, "dropped from upstream: " + d.split(": ", 1)[1]) for d in dropped]
-    active, allowed, _ = apply_allowlist(findings, stage, allow or [])
-    return tmp, stage, info, active, allowed, blocking(active, fail_on)
+    findings += [Finding("ST004", "high", rel, 0, f"dropped from upstream: {reason}") for rel, reason in dropped]
+    active, allowed, _ = apply_allowlist(findings, stage, allow)
+    return active, allowed, blocking(active, fail_on)
 
 
 def cmd_add(a) -> int:
@@ -547,27 +857,33 @@ def cmd_add(a) -> int:
         die(f"{name} already exists; use `update {name}` or pick --name")
     if (OWN_DIR / name).exists():
         die(f"skills/{name} (your own skill) has the same name; pick --name")
-    print(f"Fetching {repo}:{path or '/'} @ {ref or 'default branch'} ...")
+    say(f"Fetching {repo}:{path or '/'} @ {ref or 'default branch'} ...")
     if a.exclude:
-        print(f"Excluding: {', '.join(a.exclude)}")
-    tmp, stage, info, active, allowed, block = stage_and_scan(repo, ref, path, a.fail_on, exclude=a.exclude)
-    try:
+        say(f"Excluding: {', '.join(a.exclude)}")
+    with tempfile.TemporaryDirectory(prefix="skillctl-", ignore_cleanup_errors=True) as tmp:
+        stage = Path(tmp) / "skill"
+        try:
+            info = resolve(gh_get(f"repos/{repo}"), repo, ref, path, a.exclude)
+            active, allowed, block = stage_and_scan(info, stage, a.fail_on, [])
+        except DOWNLOAD_ERRORS as e:
+            die(f"could not add {name}: {e}")
         print_findings(name, active, len(allowed))
         if block and not a.force:
-            print(f"\nBLOCKED: {len(block)} finding(s) at or above '{a.fail_on}'. Nothing was installed.")
-            print("Review them; if they are benign, re-run with --force, then `allow` each one with a reason.")
+            say()
+            say(f"BLOCKED: {len(block)} finding(s) at or above '{a.fail_on}'. Nothing was installed.")
+            say("Review them; if they are benign, re-run with --force, then `allow` each one with a reason.")
             return 1
         THIRD_PARTY_DIR.mkdir(exist_ok=True)
         shutil.move(str(stage), dest)
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
     info["content_sha256"] = tree_hash(dest)
+    info["executable"] = executable_files(dest)
     info["allow"] = []
     info["reviewed"] = None
     lock["skills"][name] = info
     save_lock(lock)
-    print(f"\nInstalled third_party/{name} (commit {info['commit'][:12]}, skill last changed {info['path_commit_date']}).")
-    print(f"Next: read every file in third_party/{name}, then `skillctl.py review {name} --notes ...`.")
+    say()
+    say(f"Installed third_party/{name} (commit {info['commit'][:12]}, skill last changed {info['path_commit_date']}).")
+    say(f"Next: read every file in third_party/{name}, then `skillctl.py review {name} --notes ...`.")
     return 0
 
 
@@ -581,22 +897,32 @@ def cmd_update(a) -> int:
         entry = lock["skills"].get(name) or die(f"unknown third-party skill {name!r}")
         dest = install_dir(name)
         try:
-            latest = latest_path_commit(entry["repo"], entry["ref"], entry["path"])
-        except GitHubError as e:
-            print(f"{name}: {e}")
+            meta = gh_get(f"repos/{entry['repo']}")
+            if problem := repo_id_problem(entry, meta):
+                say(f"{name}: BLOCKED: {problem}. Kept the current version. "
+                    "If you trust the new repository, `remove` the skill and `add` it again.")
+                rc = 1
+                continue
+            info = resolve(meta, entry["repo"], entry["ref"], entry["path"], entry.get("exclude", []))
+        except DOWNLOAD_ERRORS as e:
+            say(f"{name}: FAILED: {e}. Kept the current version.")
             rc = 1
             continue
-        if latest and latest["sha"] == entry["path_commit"] and not a.refetch:
-            print(f"{name}: already at latest ({entry['path_commit'][:12]})")
+        if info["path_commit"] == entry["path_commit"] and not a.refetch:
+            say(f"{name}: already at latest ({entry['path_commit'][:12]})")
             continue
-        print(f"{name}: updating {entry['path_commit'][:12]} -> {latest['sha'][:12] if latest else '?'} ...")
-        tmp, stage, info, active, allowed, block = stage_and_scan(
-            entry["repo"], entry["ref"], entry["path"], a.fail_on, entry.get("allow", []), entry.get("exclude", [])
-        )
-        try:
+        say(f"{name}: updating {entry['path_commit'][:12]} -> {info['path_commit'][:12]} ...")
+        with tempfile.TemporaryDirectory(prefix="skillctl-", ignore_cleanup_errors=True) as tmp:
+            stage = Path(tmp) / "skill"
+            try:
+                active, allowed, block = stage_and_scan(info, stage, a.fail_on, entry.get("allow", []))
+            except DOWNLOAD_ERRORS as e:
+                say(f"{name}: FAILED: {e}. Kept the current version.")
+                rc = 1
+                continue
             print_findings(name, active, len(allowed))
             if block and not a.force:
-                print(f"  BLOCKED: {len(block)} finding(s) at or above '{a.fail_on}'; kept the current version.")
+                say(f"  BLOCKED: {len(block)} finding(s) at or above '{a.fail_on}'; kept the current version.")
                 rc = 1
                 continue
             old = {p.relative_to(dest).as_posix(): file_sha256(p) for p in dest.rglob("*") if p.is_file()} if dest.exists() else {}
@@ -604,18 +930,18 @@ def cmd_update(a) -> int:
             if dest.exists():
                 shutil.rmtree(dest)
             shutil.move(str(stage), dest)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
         for f in sorted(set(old) | set(new)):
             mark = "+" if f not in old else "-" if f not in new else "M" if old[f] != new[f] else None
             if mark:
-                print(f"    {mark} {f}")
+                say(f"    {mark} {f}")
         info["content_sha256"] = tree_hash(dest)
+        info["executable"] = executable_files(dest)
         info["allow"] = entry.get("allow", [])
         info["reviewed"] = None
         lock["skills"][name] = info
         save_lock(lock)
-        print(f"  Updated. Review with `git diff third_party/{name}`, then run `review {name}`.")
+        say(f"  Updated. `git diff HEAD -- third_party/{name}` shows changed and deleted files, but not new ones.")
+        say(f"  `git ls-files --others third_party/{name}` lists the new files: read those in full. Then run `review {name}`.")
     return rc
 
 
@@ -623,7 +949,7 @@ def cmd_check(a) -> int:
     lock = load_lock()
     names = a.names or list(lock["skills"])
     if not names:
-        print("No third-party skills.")
+        say("No third-party skills.")
         return 0
     results, rc = [], 0
     for name in names:
@@ -632,11 +958,19 @@ def cmd_check(a) -> int:
             die(f"unknown third-party skill {name!r}")
         r = {"name": name, "repo": e["repo"], "path": e["path"], "pinned": e["path_commit"][:12],
              "pinned_date": e["path_commit_date"], "pinned_age_days": days_since(e["path_commit_date"])}
+        problem = None
         try:
             meta = gh_get(f"repos/{e['repo']}")
+            problem = repo_id_problem(e, meta)
             latest = latest_path_commit(e["repo"], e["ref"], e["path"])
+            behind = 0
+            if latest and latest["sha"] != e["path_commit"]:  # a deletion is a newer commit too
+                if path_exists(e["repo"], e["ref"], e["path"]):
+                    behind = count_path_commits_since(e["repo"], e["ref"], e["path"], e["path_commit"])
+                else:
+                    latest = None
         except GitHubError as err:
-            r.update(status="error", detail=str(err))
+            r.update(status="error", detail=f"{problem}; {err}" if problem else str(err))
             results.append(r)
             rc = 1
             continue
@@ -648,12 +982,11 @@ def cmd_check(a) -> int:
             r["latest"] = latest["sha"][:12]
             r["latest_date"] = latest["date"]
             r["upstream_idle_days"] = days_since(latest["date"])
-            if latest["sha"] == e["path_commit"]:
-                r["status"], r["behind"] = "current", 0
-            else:
-                r["behind"] = count_path_commits_since(e["repo"], e["ref"], e["path"], e["path_commit"])
-                r["status"] = "behind"
+            r["status"] = "current" if latest["sha"] == e["path_commit"] else "behind"
+            r["behind"] = behind
         flags = []
+        if problem:
+            flags.append(problem)
         if r.get("archived"):
             flags.append("upstream repo archived")
         if (r.get("upstream_idle_days") or 0) > a.stale_days:
@@ -668,10 +1001,12 @@ def cmd_check(a) -> int:
         return rc
     for r in results:
         if r["status"] == "error":
-            print(f"? {r['name']:24} {r['detail']}")
+            say(f"? {r['name']:24} {r['detail']}")
             continue
         if r["status"] == "gone":
-            print(f"! {r['name']:24} {r['detail']} ({r['repo']})")
+            say(f"! {r['name']:24} {r['detail']} ({r['repo']})")
+            for fl in r["flags"]:
+                say(f"  ! {fl}")
             continue
         sym = "✓" if r["status"] == "current" and not r["flags"] else "↑" if r["status"] == "behind" else "!"
         line = f"{sym} {r['name']:24} pinned {r['pinned']} ({r['pinned_date'][:10]}, {r['pinned_age_days']}d old)"
@@ -680,9 +1015,9 @@ def cmd_check(a) -> int:
             line += f" -> {r['behind']}{more} newer commit(s), latest {r['latest']} ({r['latest_date'][:10]})"
         else:
             line += " up to date"
-        print(line)
+        say(line)
         for fl in r["flags"]:
-            print(f"  ! {fl}")
+            say(f"  ! {fl}")
     return rc
 
 
@@ -716,29 +1051,69 @@ def cmd_scan(a) -> int:
         else:
             print_findings(label, active, len(allowed))
             for s in stale:
-                print(f"    [STALE ] {s}")
+                say(f"    [STALE ] {s}")
     if a.json:
         print(json.dumps(report, indent=2))
     return 1 if total_block else 0
 
 
+def upstream_errors(skills: dict) -> list[str]:
+    """Download each skill again at its pinned commit and compare it with the recorded hash."""
+    errors, blobs = [], {}
+    for name, e in sorted(skills.items()):
+        key = (e["repo"], e["commit"])
+        say(f"  {name}: {e['repo']} @ {e['commit']}")
+        with tempfile.TemporaryDirectory(prefix="skillctl-") as t:
+            tree = Path(t) / "skill"
+            try:
+                if key not in blobs:
+                    blobs[key] = download_tarball(*key)
+                extract_subtree(blobs[key], e["path"], tree, e.get("exclude"))
+            except PathMissing:
+                errors.append(f"{name}: path {e['path']!r} is not in {e['repo']} at commit {e['commit']}")
+                continue
+            except DOWNLOAD_ERRORS as err:
+                errors.append(f"{name}: could not be compared with upstream: {err}")
+                continue
+            if tree_hash(tree) != e.get("content_sha256"):
+                errors.append(f"{name}: content_sha256 in skills-lock.json does not match {e['repo']} at commit {e['commit']}")
+            elif "executable" in e and executable_files(tree) != e["executable"]:
+                errors.append(f"{name}: executable files in skills-lock.json do not match {e['repo']} at commit {e['commit']}")
+    return errors
+
+
 def cmd_verify(a) -> int:
     lock = load_lock()
     errors, warnings = [], []
-    on_disk = {d.name for d in THIRD_PARTY_DIR.iterdir() if d.is_dir()} if THIRD_PARTY_DIR.exists() else set()
+    on_disk = set()
+    if THIRD_PARTY_DIR.is_symlink():
+        errors.append("third_party is a symlink")
+    for p in sorted(THIRD_PARTY_DIR.iterdir()) if THIRD_PARTY_DIR.exists() else []:
+        if p.is_symlink():
+            errors.append(f"third_party/{p.name} is a symlink; vendored skills must be real directories")
+        elif p.is_dir():
+            on_disk.add(p.name)
+        elif p.name != ".gitkeep":
+            errors.append(f"third_party/{p.name} is not a skill directory; loose files are not scanned or tracked")
     for extra in sorted(on_disk - set(lock["skills"])):
         errors.append(f"third_party/{extra} is not in skills-lock.json (add skills with `skillctl.py add`)")
     for name in sorted(set(lock["skills"]) - on_disk):
         errors.append(f"{name} is in skills-lock.json but third_party/{name} is missing")
-    print("Scanning third-party skills:")
+    say("Scanning third-party skills:")
     for name, e in sorted(lock["skills"].items()):
         d = THIRD_PARTY_DIR / name
-        if not d.is_dir():
+        if name not in on_disk:
             continue
         h = tree_hash(d)
         if h != e.get("content_sha256"):
             errors.append(f"{name}: content differs from what was downloaded (hand-edited?). "
                           f"Vendored skills must only change via `update`.")
+        executable = executable_files(d)
+        if "executable" not in e:
+            if executable:
+                warnings.append(f"{name}: executable files are not recorded yet (recorded by the next update): {', '.join(executable)}")
+        elif executable != e["executable"]:
+            errors.append(f"{name}: executable files are {executable}, but {e['executable']} were downloaded")
         rv = e.get("reviewed")
         if not rv or rv.get("content_sha256") != h:
             (errors if a.require_review else warnings).append(f"{name}: current content has not been reviewed (`review {name}`)")
@@ -748,15 +1123,18 @@ def cmd_verify(a) -> int:
         blk = blocking(active, a.fail_on)
         if blk:
             errors.append(f"{name}: {len(blk)} unallowed finding(s) at or above '{a.fail_on}'")
+    if a.upstream:
+        say("Comparing with upstream:")
+        errors += upstream_errors(lock["skills"])
     if OWN_DIR.exists() and not a.skip_own:
-        print("Scanning own skills (report only):")
+        say("Scanning own skills (report only):")
         for d in sorted(x for x in OWN_DIR.iterdir() if x.is_dir()):
             print_findings(f"skills/{d.name}", [f for f in scan_skill(d) if f.severity != "low"])
     for w in warnings:
-        print(f"warning: {w}")
+        say(f"warning: {w}")
     for err in errors:
-        print(f"ERROR: {err}")
-    print("verify: " + ("FAILED" if errors else "ok"))
+        say(f"ERROR: {err}")
+    say("verify: " + ("FAILED" if errors else "ok"))
     return 1 if errors else 0
 
 
@@ -765,20 +1143,23 @@ def cmd_allow(a) -> int:
     e = lock["skills"].get(a.name) or die(f"unknown third-party skill {a.name!r}")
     fp = THIRD_PARTY_DIR / a.name / a.file
     if not fp.is_file() or fp.is_symlink():
-        die(f"{fp} is not a regular file")
+        die(f"{fp} is missing or not a regular file, so nothing in it can be allowed")
     if len(a.reason.strip()) < 10:
         die("give a real --reason explaining why this finding is benign")
     skill_dir = THIRD_PARTY_DIR / a.name
-    # ST001-ST003 come from the SKILL.md structure check, everything else from the file itself.
-    findings = scan_skill(skill_dir) if a.rule in ("ST001", "ST002", "ST003") else scan_file(skill_dir, fp)
-    if not any(f.rule == a.rule and f.file == a.file for f in findings):
+    # These rules come from the SKILL.md structure check, everything else from the file itself.
+    findings = scan_skill(skill_dir) if a.rule in ("ST002", "ST003", "ST012") else scan_file(skill_dir, fp)
+    covered = [f.line for f in findings if f.rule == a.rule and f.file == a.file]
+    if not covered:
         die(f"no {a.rule} finding in {a.file}; nothing to allow")
     allow = [x for x in e.setdefault("allow", []) if not (x["rule"] == a.rule and x["file"] == a.file)]
     allow.append({"rule": a.rule, "file": a.file, "sha256": file_sha256(fp), "reason": a.reason.strip(),
                   "by": git_user(), "at": now_iso()})
     e["allow"] = allow
     save_lock(lock)
-    print(f"Allowed {a.rule} in {a.name}/{a.file} (bound to current file hash).")
+    lines = ", ".join(str(n) for n in sorted(set(covered)) if n)
+    say(f"Allowed {a.rule} in {a.name}/{a.file} (bound to current file hash).")
+    say(f"This covers all {len(covered)} {a.rule} finding(s) in the file" + (f", on line(s) {lines}." if lines else " (not tied to a line)."))
     return 0
 
 
@@ -788,7 +1169,7 @@ def cmd_review(a) -> int:
     d = THIRD_PARTY_DIR / a.name
     e["reviewed"] = {"by": git_user(), "at": now_iso(), "content_sha256": tree_hash(d), "notes": a.notes}
     save_lock(lock)
-    print(f"Marked {a.name} reviewed at content {e['reviewed']['content_sha256'][:12]}.")
+    say(f"Marked {a.name} reviewed at content {e['reviewed']['content_sha256'][:12]}.")
     return 0
 
 
@@ -796,10 +1177,10 @@ def cmd_list(a) -> int:
     lock = load_lock()
     if OWN_DIR.exists():
         for d in sorted(x for x in OWN_DIR.iterdir() if x.is_dir()):
-            print(f"own          {d.name}")
+            say(f"own          {d.name}")
     for name, e in lock["skills"].items():
         rv = "reviewed" if e.get("reviewed") else "UNREVIEWED"
-        print(f"third-party  {name:24} {e['repo']}/{e['path']} @ {e['path_commit'][:12]} ({e['path_commit_date'][:10]}) {rv}")
+        say(f"third-party  {name:24} {e['repo']}/{e['path']} @ {e['path_commit'][:12]} ({e['path_commit_date'][:10]}) {rv}")
     return 0
 
 
@@ -810,7 +1191,7 @@ def cmd_remove(a) -> int:
     shutil.rmtree(install_dir(a.name), ignore_errors=True)
     del lock["skills"][a.name]
     save_lock(lock)
-    print(f"Removed third_party/{a.name}.")
+    say(f"Removed third_party/{a.name}.")
     return 0
 
 
@@ -854,6 +1235,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("verify", help="lockfile integrity + scan + review status")
     s.add_argument("--fail-on", **fail_kw)
     s.add_argument("--require-review", action="store_true", help="fail (not warn) on unreviewed content")
+    s.add_argument("--upstream", action="store_true",
+                   help="also download each skill at its pinned commit and compare it with the lockfile")
     s.add_argument("--skip-own", action="store_true", help="do not scan skills/")
     s.set_defaults(fn=cmd_verify)
 

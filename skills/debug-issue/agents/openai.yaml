@@ -1,0 +1,6 @@
+interface:
+  display_name: "Debug Issue"
+  short_description: "Diagnose a failure or slowdown and propose a correction"
+  default_prompt: "Use $debug-issue to diagnose this issue and explain the evidence, proposed correction and regression check."
+policy:
+  allow_implicit_invocation: false

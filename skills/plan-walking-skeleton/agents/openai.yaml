@@ -1,0 +1,6 @@
+interface:
+  display_name: "Plan Walking Skeleton"
+  short_description: "Plan the first end-to-end path and how to prove it works"
+  default_prompt: "Use $plan-walking-skeleton to plan the smallest end-to-end path for this system and a repeatable demonstration."
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Verify Change"
+  short_description: "Run checks and verify each acceptance criterion"
+  default_prompt: "Use $verify-change to verify this change against the original request and report evidence for each acceptance criterion."
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Audit Codebase"
+  short_description: "Prioritize maintainability and reliability improvements"
+  default_prompt: "Use $audit-codebase to assess this subsystem and prioritize improvements with code evidence and coverage gaps."
+policy:
+  allow_implicit_invocation: false

@@ -27,23 +27,40 @@ Respect documented preconditions for internal helpers and check that callers uph
 
 Check for data loss after partial failures. At the expected load, look for work that multiplies per item or request. Ground load concerns in actual usage, documented limits or measurements.
 
+For changes to stored data, messages or deployment, trace the rollout order, migration and rollback. Can old code read what new code writes, and can new code process work already queued? Consider only combinations the system can encounter.
+
+For configuration, follow defaults and overrides to the value actually used. For documentation, check changed examples and instructions against what the software supports.
+
 Try to disprove each concern. Compare both revisions and check whether an upstream guard, fallback or deliberate contract change explains the behavior. A change can break an untouched caller or expose an existing bug. Show what the change introduced, exposed or failed to implement. Exclude unrelated old defects and personal style preferences. Cite the applicable rule for a standards violation. For unnecessary complexity or other design issues, explain the practical cost.
 
 Inspect test assertions. Would they fail if the new behavior were broken? For a material gap, name the uncovered scenario and the result to assert. Distinguish missing coverage from a demonstrated bug.
 
-Run focused checks only when safe and isolated. Inspect what they execute first. Skip checks that could change the checkout, access live services, cause external effects or run against a different revision. If the working tree differs from the reviewed snapshot, use an isolated copy of that snapshot or skip execution. A code trace can establish a defect. Say when it was the only evidence.
+Run focused checks only when safe and isolated. Inspect what they execute first. Skip checks that could change the checkout, access live services, cause external effects or run against a different revision. If the working tree differs from the reviewed snapshot, use an isolated copy of that snapshot or skip execution. A code trace can establish a defect. Say when it was the only evidence. Attribute supplied test results to their source and revision. Do not present them as your own. Never apply migrations or run deployment steps.
 
 ## Report and stop
 
-Lead with defects in descending order of impact. Group symptoms by cause. Include these details for each finding.
+Start with the findings. Use these Markdown headings in order and skip empty sections. Choose the priority by impact and reach.
 
-- Severity based on impact and reach, and confidence based on the strength of the evidence.
-- The relevant changed `path:line` and supporting references. For deletions, mark the old revision. If line numbers are unavailable, identify the symbol or hunk.
-- The triggering scenario, expected and actual behavior, consequence and smallest useful correction. Suggest a regression check where practical.
+- `## Must fix` — Resolve before merge. The change breaks required behavior, violates a mandatory rule or creates a serious risk. Explain why it blocks the change.
+- `## Should fix` — Address soon, but safe to defer until after merge. Examples include a material test gap or a recurring maintenance cost.
+- `## Nice to have` — Optional improvements with a clear practical benefit.
 
-Separate test gaps, optional improvements and unresolved questions from defects. For uncertain claims, identify the missing evidence. If no defects surfaced, say so within the reviewed scope.
+Group symptoms by cause and report each finding once. Put the most serious first in each section. Number findings continuously from 1 across all sections so the user can refer to any finding by number.
 
-State the comparison, areas examined, assumptions, checks run and outcomes, and any gaps or skipped checks.
+Give each finding a short title that names the issue, followed by the changed location and any supporting locations in parentheses. Mark deleted lines against the old revision. Use the symbol or hunk if line numbers are unavailable. Label test gaps explicitly in the title.
+
+Use this format for every finding. Write in plain English and keep each bullet to one or two short sentences. Use the strongest example in the finding and put additional checks in the closing note.
+
+1. **Short title** (`path:line–line`, `other/path:line`)
+   - **What this is:** Explain the relevant behavior in plain language.
+   - **Problem:** Describe the triggering situation, the incorrect result, and the evidence supporting the finding. Make confidence clear by saying what you reproduced, traced in code or inferred.
+   - **Fix:** Recommend the smallest sufficient correction.
+   - **If we skip it:** Explain the practical consequence.
+
+
+For a test gap, describe what the current assertions could miss and specify the scenario and result the new test should check. Avoid implying that the code already fails.
+
+Close with a brief note on the comparison, areas examined, assumptions, checks run and outcomes, and any gaps or skipped checks. Put unresolved questions here with the evidence needed to answer them. If no defects surfaced, say so within the reviewed scope.
 
 Return the review in the reply and stop. Do not edit files, post comments, resolve threads, approve or merge. Fixes require a separate explicit request.
 

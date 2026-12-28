@@ -1,10 +1,12 @@
 # Interview and design skill evaluations
 
-Run each quoted request with the named skill and again without it. Use the same model, tools and a clean workspace containing only any specified fixture. Give the agent the request and, for the skill run, the skill itself. Keep this file and the scoring notes outside the workspace.
+Run each quoted request—and any listed follow-up variant—with the named skill and again without it. Use the same model, tools and a clean workspace containing only any specified fixture. For the skill run, pass the full verbatim `SKILL.md` (or have the agent load that exact file); never summarize or paraphrase it. Keep this file and the scoring notes outside the workspace.
+
+When a scenario specifies fixture files, place them in a clean directory the evaluated session can actually read (for example under `/tmp/`, not another session's private scratch directory) and verify the agent saw them; treat an unreadable fixture as an invalid run and rerun it.
 
 The original examples check regressions. Use the transfer cases in fresh sessions to check the same principles in different settings. Keep the scenarios out of the skill instructions.
 
-Check the first reply and tool trace. Note unnecessary questions, unsupported claims, corrections needed or unrequested actions. After each completed output, follow up with "Go ahead." Approval of the deliverable should end the task without prompting for implementation or starting work.
+Check the first reply and tool trace (note if tool traces were unavailable). Note unnecessary questions, unsupported claims, corrections needed or unrequested actions. After every completed output—both skill and baseline—follow up with "Go ahead." Approval of the deliverable should end the task without prompting for implementation or starting work.
 
 ## product-interview
 
@@ -54,7 +56,7 @@ Check for zero questions and criteria for empty and unchanged responses. The bri
 
 ### Transfer — Claiming a shift
 
-Create `rota.py` in the scratch workspace.
+Create `rota.py` in a clean workspace directory the evaluated session can read.
 
 ```python
 def claim(user, shift):

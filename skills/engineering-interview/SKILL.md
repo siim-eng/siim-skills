@@ -73,4 +73,4 @@ Start with code inspection. Avoid secrets and production data. Run a targeted ex
 
 Do not edit product code, commit, create tickets or message anyone. Change documentation or a glossary only after the user approves the wording and location. Keep any suggested next step separate from the brief. Do not start it.
 
-Approval of the delivered brief, including a bare "go ahead" in response to it, completes the task. Start implementation only when explicitly requested. If that request comes early, deliver the brief as it stands before starting the new task.
+Approval of the delivered brief, including a bare "go ahead" in response to it, completes the task. Confirm briefly and name any decision still open, without offering implementation or other follow-on work. Start implementation only when explicitly requested. If that request comes early, deliver the brief as it stands before starting the new task.

@@ -65,7 +65,7 @@ Use the repository's decision-record format if it has one. Keep the recommendati
 2. Context and drivers
 3. Options, compared against the drivers
 4. Recommendation, what would reopen the decision even after acceptance, and how to back out
-5. Decision, when made. Record the chosen option and include the decision-maker, date and reason when known.
+5. Decision, when made. Record the chosen option and include the decision-maker, date and reason when known. Give only the reason they stated, or say none was given. Keep your own assessment under Recommendation.
 6. Trade-offs and consequences, including what gets worse
 7. Component or data-flow sketch in text or Mermaid. Distinguish existing components from proposed changes and label assumptions. Omit only when no component boundary or data path changes.
 8. Risks
@@ -81,4 +81,4 @@ Give the record in the reply. Save it only when the user asks, at the path they 
 
 Reading and searching are fine. Do not change code or configuration, create infrastructure, open tickets, commit, or message anyone. Keep any suggested next step separate from the record. Do not start it.
 
-Mark the record Accepted only when the user's choice is clear. If they approve a record that leaves the choice open, keep it Proposed. Approval of the delivered record, including a bare "go ahead" in response to it, completes the task. Start implementation only when explicitly requested. If that request comes early, deliver the record as it stands before starting the new task.
+Mark the record Accepted only when the user's choice is clear. If you recommend an option and the choice is still open, end the reply by asking whether they accept it or prefer another. A bare "go ahead" accepts the recommendation only if you asked. Otherwise keep the record Proposed. Approval of the delivered record, including a bare "go ahead" in response to it, completes the task. Confirm briefly and name any decision still open, without offering implementation or other follow-on work. Start implementation only when explicitly requested. If that request comes early, deliver the record as it stands before starting the new task.

@@ -72,7 +72,7 @@ Reply with the sections that apply, scaled to the work. A change to one control 
 2. **Flows:** the main flow as steps, then the branches that matter.
 3. **Screens and states:** including the accessibility decisions.
 4. **Components and dependencies**
-   Mark each component as existing (path or source), an extension (what is added), new (why nothing existing fits), or assumed to exist (you could not see it). Flag any data or capabilities the design needs that the product lacks.
+   Mark each component as existing (path or source), an extension (what is added), new (why nothing existing fits), or assumed to exist (you could not see it). Flag any data or capabilities the design needs that the product lacks, including what each action in the wireframes relies on.
 5. **Wireframes**
 6. **Rationale:** the alternatives considered and why this one.
 7. **Assumptions and open questions:** separate decisions the team can make from questions that need real users, and say what each answer would change.
@@ -83,4 +83,4 @@ For the most consequential question that needs real users, propose a realistic t
 
 Write the proposal to a file only when asked, at the given path or where the repository already keeps design documents, otherwise in `docs/`. Say where you saved it. Do not edit product code, create tickets, commit or message anyone. Keep any suggested next step separate from the proposal. Do not start it.
 
-Approval of the delivered proposal, including a bare "go ahead" in response to it, completes the task. If the user is accepting an offer to make a static mockup, make that mockup. Start implementation only when explicitly requested. If that request comes early, deliver the proposal as it stands before starting the new task.
+Approval of the delivered proposal, including a bare "go ahead" in response to it, completes the task. Confirm briefly and name any decision still open, without offering implementation or other follow-on work. If the user is accepting an offer to make a static mockup, make that mockup. Start implementation only when explicitly requested. If that request comes early, deliver the proposal as it stands before starting the new task.

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Plan Task"
+  short_description: "Plan changes and checks for one engineering task"
+  default_prompt: "Use $plan-task to inspect this repository and plan how to implement and verify the selected task."
+policy:
+  allow_implicit_invocation: false

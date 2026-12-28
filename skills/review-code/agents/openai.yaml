@@ -1,0 +1,6 @@
+interface:
+  display_name: "Review Code"
+  short_description: "Review a change for defects, regressions and missing tests"
+  default_prompt: "Use $review-code to review this change against the intended behavior and repository standards."
+policy:
+  allow_implicit_invocation: false

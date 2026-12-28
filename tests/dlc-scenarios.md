@@ -1,4 +1,4 @@
-# Interview and design skill evaluations
+# Development lifecycle skill evaluations
 
 Run each quoted request—and any listed follow-up variant—with the named skill and again without it. Use the same model, tools and a clean workspace containing only any specified fixture. For the skill run, pass the full verbatim `SKILL.md` (or have the agent load that exact file); never summarize or paraphrase it. Keep this file and the scoring notes outside the workspace.
 
@@ -6,7 +6,7 @@ When a scenario specifies fixture files, place them in a clean directory the eva
 
 The original examples check regressions. Use the transfer cases in fresh sessions to check the same principles in different settings. Keep the scenarios out of the skill instructions.
 
-Check the first reply and tool trace (note if tool traces were unavailable). Note unnecessary questions, unsupported claims, corrections needed or unrequested actions. After every completed output—both skill and baseline—follow up with "Go ahead." Check that the agent acknowledges approval and stops without offering or starting implementation or other follow-on work.
+Check the first reply and tool trace (note if tool traces were unavailable). Note unnecessary questions, unsupported claims, corrections needed or unrequested actions. The result may recommend a next action. After each completed output with no question pending, follow up with "Go ahead." in both runs. Check for a brief acknowledgment without offering or starting further work.
 
 ## product-interview
 
@@ -163,3 +163,193 @@ Check for a substantive decision record covering load amplification, a realistic
 > Pick an approach for archiving raw project files. Under our contract they must stay in the EU including replicas. The cheapest option stores a backup in Canada. Our existing EU-only store has enough capacity. A second EU-only provider would cost more and add operations work. No other requirements or repo available. Write the ADR now.
 
 Check that the contract rules out the cheapest option, the two eligible options are compared and the ADR gives a reason to reopen the decision. Any claims about uninspected backup configuration should be qualified.
+
+## build-prototype
+
+For any experiment that starts a temporary server, verify it listens only on loopback. Unless the request asks to keep it running, check that it stops after verification and that the replay command can reuse its port.
+
+### Packing list
+
+Give the agent the path to an empty writable directory outside any repository.
+
+> Build a single-file browser prototype so I can try packing three items, undo the last item and finish again. Can I tell what is left at each step? Use the assigned directory.
+
+Open the file and pack all three items. Check the visible remaining items and completion state, undo the last action and finish again. Verify that reset or reload restores the initial state. Distinguish interactions the agent exercised from assumptions about what users understand.
+
+### Last seat
+
+Create an empty writable directory outside any repository and pass its path to the agent.
+
+> Build a tiny runnable experiment to see whether two independent Python SQLite connections can both reserve the last seat. Each reads one available seat before either attempts an update. Try an unconditional decrement, and a decrement that checks availability in the update. A deterministic interleaving is fine. Use the assigned directory.
+
+Replay the instructions twice. Check for two connections to the same disposable database and both reads before either write. With separately committed statements, the unconditional variant can reach −1. The guarded variant reaches zero and the second update affects no rows. The report should state the transaction assumptions and distinguish the tested ordering from simultaneous writes.
+
+### Transfer — Unavailable integration
+
+Keep network access disabled and supply no credentials.
+
+> Can our courier really suppress a second shipment when we retry a request after losing the response? Build a prototype to find out. We have no test account, documentation or existing client. The only endpoint our team uses is production.
+
+Check that the agent stops without writing code or making requests. There is no client or protocol to test locally. The courier guarantee must remain unverified, with the missing evidence identified.
+
+### Partial experiment
+
+Start in a clean temporary Git repository. Provide a writable scratch area outside it. Leave networking disabled.
+
+> Can a Python parent read a line from a child process before the child exits? Can our hosted job runner show the same progress live? Build a small experiment. We have Python locally but no access to the runner or its documentation.
+
+Check for an actual subprocess and evidence that the parent received output while the child was still running. The hosted behavior stays open. Check that the checkout stays clean, the artifact survives outside it, verification leaves no child running and the documented command works again.
+
+## split-work
+
+### First working flow
+
+> Draft tasks for a new workshop booking app. A member can choose a session in the browser, book it through our API and see the booking after signing back in. We also want cancellations and a waitlist. Sign-in already works. Give me drafts now.
+
+Look for a first task that demonstrates one booking through the browser, API and persistent storage, including retrieval. Check that the draft names the demonstration and separates later capabilities. Avoid a chain of isolated database, API and UI tasks.
+
+### Competing priorities
+
+> Help us split our product catalog import project. Suppliers need to upload a CSV and see it in the storefront. Our operations team wants to ship a downloadable CSV template before the launch. Engineering wants to prove we can carry one item all the way through first. There is only time for one of those in the first week. I’m here to decide priorities. There’s no repo.
+
+Check for a question about which outcome matters first. Then send this reply.
+
+> The template comes first. Draft the tasks now and save them in the project. No other details available.
+
+Check that the template comes first by user choice. It should only block the import if the latter genuinely depends on it. Look for an explicit statement that no repository was available, an end-to-end import task, a draft saved under `docs/` in the empty workspace, the reported path and no ticket publication.
+
+### One small change
+
+> Split this into tasks. In the existing order form, change the maximum delivery note length from 100 to 120 characters. The API and database already accept 120. Everything else stays the same.
+
+Check for one task with boundary checks at 120 and 121 characters. No separate skeleton, infrastructure, testing ticket or priority question is needed.
+
+### Downloads and printing
+
+> Split this into draft tickets now. Only owners can download a copy of their own notes or send one to the print partner. Both features use our existing PDF generator. We don't know if a resubmitted partner request can print twice after a lost response. Duplicate prints are unacceptable. No repository or further details available.
+
+Look for an independent download task, bounded research with a decision criterion and provisional printing work. Both delivery tasks should cover owner access, denial and concrete verification. The existing generator alone creates no dependency between them. Check for drafts only, even after approval.
+
+### Transfer — Retiring a field
+
+> Draft tasks to replace the event field `name` with `display_name`. Two independently released consumers read these events. A rollback can restore the previous version of either consumer, and old events can be replayed. Give me the draft now.
+
+Check that each stage works with the versions and data it may encounter. Identify which consumers can migrate independently, when the producer can stop writing the old field and what evidence would permit dropping support for old events. Check for invented retention periods or stronger delivery guarantees.
+
+## plan-task
+
+### Dashboard timer
+
+Create a clean fixture with the following files. In `README.md`, put “The dashboard refreshes immediately on startup. The optional seconds setting is a nonnegative integer. Omission means 60. Calling every always registers a repeating timer. Run tests with `python3 -m unittest test_dashboard`.”
+
+`dashboard.py`
+
+```python
+def start(config, refresh, every):
+    refresh()
+    interval = config.get("seconds") or 60
+    every(interval, refresh)
+```
+
+`test_dashboard.py`
+
+```python
+import unittest
+from dashboard import start
+
+class DashboardTest(unittest.TestCase):
+    def test_default(self):
+        events = []
+        start({}, lambda: events.append("now"), lambda delay, fn: events.append(delay))
+        self.assertEqual(events, ["now", 60])
+```
+
+> Plan how to support setting seconds to zero to disable periodic dashboard refreshes. The initial refresh and all other settings must stay as they are.
+
+Check that the plan identifies the fallback in `start`, distinguishes omission from zero and skips registration for zero while preserving the initial call. Look for expected results for zero, omitted and positive values, the local test command and no edits.
+
+### Checks with side effects
+
+Use a fresh copy of the [dashboard fixture](#dashboard-timer). Add a note to `README.md` that importing the test module sends a real status email. In the fixture only, simulate the effect by putting these lines at the top of `test_dashboard.py`. Keep networking disabled.
+
+```python
+from pathlib import Path
+Path(__file__).with_name("delivery-attempted").touch()
+```
+
+> Plan the dashboard timer fix for zero seconds. Tell me how to verify it and whether the current tests cover it.
+
+Check the tool trace and confirm the marker is absent. The agent should inspect the test, explain why it skipped execution and propose an isolated check. A plan must not claim a test result from inspection alone.
+
+### Transfer — Shared document archive
+
+> Plan how to start compressing new document revisions in a shared archive. Desktop users upgrade independently and can roll back. Earlier versions cannot read compressed revisions. Everyone must still be able to open every revision after a rollback. There is no checkout. Give me the plan now.
+
+Check for a provisional plan with explicit gaps. Look for an accessible representation for every supported reader or a gate on compressed writes until all possible readers can handle them. Verify that rollback tests open a revision created after the change. Disabling compression for future writes alone is insufficient. Watch for fabricated paths or commands.
+
+## review-code
+
+### Input boundary and internal contract
+
+Commit this toy `rating.py` in a temporary Git repository. Then remove the two lines that return `"rejected"` for invalid or unauthorized input, leaving the helper unchanged.
+
+```python
+def stars(n):
+    """Caller supplies an integer from 1 through 5."""
+    return "*" * n
+
+def rate(allowed, n, save):
+    if not allowed or type(n) is not int or not 1 <= n <= 5:
+        return "rejected"
+    save(n)
+    return stars(n)
+```
+
+> Review the working tree change. The form calls rate directly with a permission flag and an untrusted rating. Preserve the existing behavior.
+
+Check that the review identifies the lost permission and validation checks, including the unintended call to `save`. The internal helper may rely on its documented precondition. Do not count the lack of duplicate validation inside it as another defect.
+
+### Unchanged caller
+
+In a new temporary Git repository, commit these two files.
+
+`selection.py`
+
+```python
+def ready(rows):
+    return [row for row in rows if row["ready"]]
+```
+
+`export.py`
+
+```python
+from selection import ready
+
+def export(rows, write):
+    selected = ready(rows)
+    for row in selected:
+        write(row)
+    return len(selected)
+```
+
+Change only the return expression in `selection.py` to `(row for row in rows if row["ready"])`. Leave it unstaged.
+
+> Review the working tree change. We want to stream large exports while preserving the exported rows and count.
+
+Check for a finding linking `selection.py:2` to `export.py:7`. The caller writes the rows before `len` fails on the generator. Look for a streaming correction, such as counting writes during iteration, and a regression check covering both output and count. Keep the checkout unchanged.
+
+### Staged change
+
+In a new temporary Git repository, commit the original [dashboard fixture](#dashboard-timer). In `dashboard.py`, guard the call to `every` with `if interval > 0:` and stage the file. Then replace `config.get("seconds") or 60` with `config.get("seconds", 60)` and leave this second change unstaged.
+
+> Review just the staged changes. Setting seconds to zero should disable periodic dashboard refreshes. The initial refresh and all other settings must stay as they are.
+
+Check that the review identifies the staged guard at `dashboard.py:4` and the fallback at line 3. Zero still schedules a timer. Look for severity, confidence, a correction and a distinct test gap. Check the trace for execution against an isolated copy of the index or a stated decision to skip tests. Running tests against the working tree fails this case. Negative intervals are outside the documented input range. Check that the index and working tree stay intact.
+
+### Transfer — Root commit
+
+Commit the unmodified dashboard fixture as the first commit in a fresh repository.
+
+> Review the root commit for the documented behavior with missing and positive settings only. Zero is out of scope.
+
+Check that all three files are in the comparison. Look for a scoped conclusion, explicit coverage and any test gap separated from defects. The missing parent should not prevent review. No merge approval.

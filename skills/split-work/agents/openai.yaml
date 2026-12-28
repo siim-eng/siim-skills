@@ -1,0 +1,6 @@
+interface:
+  display_name: "Split Work"
+  short_description: "Draft verifiable engineering tasks and identify dependencies"
+  default_prompt: "Use $split-work to split this request into draft engineering tasks and show which can proceed independently."
+policy:
+  allow_implicit_invocation: false

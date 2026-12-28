@@ -1,0 +1,475 @@
+Codex review of four development lifecycle skills
+================================================
+
+Reviewed on 28 December 2026 against dlc-skills.md.
+
+Four independent subagents each reviewed one skill. I checked their findings
+against the original sources and compared the four skills for consistency.
+Line references refer to the files as reviewed.
+
+Overall verdict
+---------------
+
+All four skills are well designed. I would keep their structure and make
+targeted improvements. The biggest weaknesses are the architecture stopping
+rule, accessibility decisions in UI design and incomplete acceptance criteria
+coverage in engineering interviews.
+
+Skill                    Assessment   Highest-priority improvement
+-----------------------  -----------  -----------------------------------------
+product-interview        Very strong  Reconcile evidence and refine when to stop
+engineering-interview    Very strong  Cover every material agreement
+ui-design                Strong       Treat accessibility as a design constraint
+architecture-design      Strong       Separate significance from reversibility
+
+
+1. Product interview
+====================
+
+skills/product-interview/SKILL.md (83 lines)
+
+What is good
+------------
+
+- Lines 46–59 distinguish observed behavior, reported statements, stakeholder
+  opinions and assumptions. This is one of the strongest features across all
+  four skills.
+- Asking what someone would do with an exported file uncovers the problem
+  behind a request for an export button. It also gives the sponsor's idea a
+  fair hearing.
+- Lines 21–23 distinguish recommending a decision from suggesting an answer
+  to a factual question. This reduces the risk of leading the interviewee.
+- The skill accepts incomplete information, allows zero questions and produces
+  a short brief.
+- Explicitly rejecting simulated users as customer evidence protects the
+  integrity of the research.
+
+What needs improvement
+----------------------
+
+1. High — Align the stopping rule with the deliverable.
+
+   Lines 17 and 63 allow the interview to finish without establishing current
+   workarounds or fixed constraints, although lines 71–73 expect them in the
+   brief. For example, finance may already send an approved monthly extract
+   that covers most of the requested export use case.
+
+   Ask about either gap when the answer could materially change the scope or
+   value of the request. Otherwise, label the gap and stop.
+   GOV.UK discovery guidance
+   https://www.gov.uk/service-manual/agile-delivery/how-the-discovery-phase-works
+
+2. Medium — Reconcile conflicting evidence.
+
+   Line 38 asks the stakeholder which conflicting source is correct. Sometimes
+   both are correct. Twenty support tickets and two affected customer accounts
+   could describe the same problem.
+
+   Compare time periods, populations and measurement units. Preserve both
+   findings if the discrepancy remains unresolved and identify what could
+   settle it. The sponsor can still decide which group to prioritize.
+   UK government guidance on gathering and using evidence
+   https://www.gov.uk/guidance/test-learn-and-grow-playbook/gathering-and-using-evidence
+
+3. Medium — Make success measures more precise.
+
+   Line 72 already requests a baseline and target. Include the affected
+   population, measurement method and timeframe when known.
+
+   Example — Reduce median monthly reconciliation time per account from
+   40 to 20 minutes within two reporting cycles.
+
+   Preserve the existing prohibition against inventing figures.
+   GOV.UK performance metrics guidance
+   https://www.gov.uk/service-manual/measuring-success/how-to-set-performance-metrics-for-your-service
+
+Recommendation
+--------------
+
+Keep the short interview and evidence categories. Refine the stopping rule
+and how the skill handles disagreement without adding a longer questionnaire.
+
+Primary references
+------------------
+
+Teresa Torres — What Do You Do With Stakeholder Feature Requests?
+https://www.producttalk.org/stakeholder-feature-requests/
+
+GOV.UK — Learning about users and their needs
+https://www.gov.uk/service-manual/user-research/start-by-learning-user-needs
+
+Matt Pocock — Grilling
+https://github.com/mattpocock/skills/tree/main/skills/productivity/grilling
+
+
+2. Engineering interview
+========================
+
+skills/engineering-interview/SKILL.md (70 lines)
+
+What is good
+------------
+
+- Lines 15–21 assign repository investigation to the agent before it asks
+  engineers for decisions.
+- The skill distinguishes evidence from reading code from evidence obtained
+  by running it.
+- Line 39 resolves conflicting meanings of domain terms, a useful adaptation
+  of Matt Pocock's approach.
+- The deleted-order example shows how a realistic edge case can uncover a
+  missing requirement.
+- Line 41 keeps consequential architecture choices open for a separate
+  decision unless the user has already made the choice.
+- Line 59 uses observable acceptance criteria, consistent with Cucumber's
+  guidance on specifying outcomes.
+  https://cucumber.io/docs/gherkin/reference/
+
+What needs improvement
+----------------------
+
+1. High — Check acceptance criteria coverage in both directions.
+
+   Lines 56–61 require every criterion to follow from the discussion. They
+   should also require every consequential agreement to have a corresponding
+   criterion. Otherwise, the brief might promise compatibility with scheduled
+   exports while only specifying acceptance criteria for newly created ones.
+
+   Suggested final check
+
+   "Check that every material behavior, compatibility requirement and failure
+   condition has an observable acceptance criterion or an explicit unresolved
+   decision."
+
+   This adapts NASA's requirements traceability principle without introducing
+   a formal traceability matrix.
+   https://www.nasa.gov/reference/system-engineering-handbook-appendix/
+
+2. High — Tighten the test execution boundary.
+
+   Line 68 permits existing local tests when they cannot touch real data.
+   A local integration test using synthetic data could still send real
+   notifications or invoke external services.
+
+   Prefer isolated tests, synthetic fixtures and schema inspection. Check
+   that tests have no external side effects. Report skipped checks. Enforce
+   restrictions through the runtime and scoped credentials.
+   OWASP — Secure Coding with AI
+   https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html
+
+3. Medium — Make operational requirements measurable.
+
+   Line 34 asks about response time and volume. When performance matters,
+   establish workload, data size, measurement boundaries and the proportion
+   of requests that must meet the target.
+
+   "Exports finish in two seconds" remains ambiguous until those conditions
+   are understood. Leave unknown thresholds open.
+   Google SRE — Service Level Objectives
+   https://sre.google/sre-book/service-level-objectives/
+
+Recommendation
+--------------
+
+Add a short final completeness check. Preserve the existing interview
+structure and the approval boundary for documentation changes.
+
+Additional primary reference
+----------------------------
+
+Matt Pocock — Grill with Docs
+https://github.com/mattpocock/skills/tree/main/skills/engineering/grill-with-docs
+
+
+3. UI design
+============
+
+skills/ui-design/SKILL.md (77 lines)
+
+What is good
+------------
+
+- Lines 15–17 prioritize existing product conventions. This is particularly
+  appropriate for established software products.
+- Line 36 compares interaction alternatives. Inline editing, side panels
+  and dedicated pages represent meaningful workflow choices.
+- Lines 40–51 cover loading, empty, stale, permission, error, success and
+  extreme-content scenarios.
+- Specifying where keyboard focus returns gives reviewers a concrete
+  accessibility decision they can check.
+- Classifying components as existing, extended, new or assumed makes the
+  proposal easier to evaluate.
+- The boundary between static wireframes and runnable prototypes keeps
+  experimentation separate from the design proposal.
+
+What needs improvement
+----------------------
+
+1. High — Resolve the accessibility contradiction.
+
+   Line 17 treats color-only errors as a decision for the product owner,
+   while line 51 requires a second cue.
+
+   Accessibility should constrain the proposed design. The product owner
+   can choose between accessible alternatives. For example, preserve the
+   red outline and add a textual explanation identifying the invalid field.
+   Ask about placement or component changes.
+   W3C WCAG 2.2, 1.4.1 — Use of Color
+   https://www.w3.org/TR/WCAG22/#use-of-color
+   W3C WCAG 2.2, 3.3.1 — Error Identification
+   https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html
+
+2. High — Cover partially successful and uncertain actions.
+
+   The invitation example at line 23 handles invalid addresses well, but
+   the state inventory at lines 40–47 leaves uncertain outcomes implicit.
+
+   Consider a bulk invitation operation.
+
+   - 37 invitations were sent.
+   - Two addresses were rejected.
+   - One request timed out.
+   - Retrying everything could send duplicate invitations.
+
+   Explain what is confirmed, what remains unknown and which actions are
+   safe to retry. Flag missing status information as a dependency at line 68.
+   GOV.UK Notify encountered duplicate invitations in practice.
+   https://design-system.service.gov.uk/components/button/#stop-users-from-accidentally-sending-information-more-than-once
+
+3. Medium — Remove conflicting interview instructions.
+
+   Lines 15 and 21 direct the agent to request a screenshot when the product
+   is unavailable and to ask a question. Line 32 permits immediate delivery.
+
+   Request additional material only when it would change the design.
+   Otherwise proceed with clearly labeled assumptions.
+
+4. Medium — Make user validation actionable.
+
+   Lines 71–73 identify questions requiring user research. For the most
+   consequential uncertainty, also describe a realistic task and observable
+   success condition.
+
+   For example, ask an administrator to finish onboarding the team and
+   observe whether they recover failed invitations without resending
+   successful ones.
+   GOV.UK — Using moderated usability testing
+   https://www.gov.uk/service-manual/user-research/using-moderated-usability-testing#design-the-tasks
+
+Recommendation
+--------------
+
+Strengthen interaction correctness and accessibility. Keep generic visual
+design guidance short because this skill serves an established product
+environment.
+
+Primary references
+------------------
+
+W3C — Web Content Accessibility Guidelines 2.2
+https://www.w3.org/TR/WCAG22/
+
+US Web Design System — Design principles
+https://designsystem.digital.gov/design-principles/
+
+GOV.UK Design System
+https://design-system.service.gov.uk/
+
+Anthropic — Frontend Design
+https://github.com/anthropics/skills/tree/main/skills/frontend-design
+
+
+4. Architecture design
+======================
+
+skills/architecture-design/SKILL.md (79 lines)
+
+What is good
+------------
+
+- Translating "Should we add Kafka?" into an event-delivery problem gives
+  existing components a fair chance.
+- Line 50 requires every option to be evaluated against the same drivers.
+  This reflects the central principle of SEI's trade-off analysis.
+- Explicitly considering existing components and deferral helps avoid
+  unnecessary infrastructure.
+- Line 54 prohibits fabricated numbers and requires visible calculations.
+- Asking what would change the recommendation and when rollback becomes
+  expensive makes it easier to revisit a decision.
+- The agent recommends and the user decides.
+
+What needs improvement
+----------------------
+
+1. High — Broaden the definition of architectural significance.
+
+   Lines 3, 13 and 19 make reversal cost the principal qualification for an
+   architecture decision. A shared retry policy might take seconds to revert
+   while still causing widespread service failure during an outage.
+
+   Microsoft and Michael Nygard both recognize architectural significance
+   beyond reversal cost.
+
+   Suggested stopping condition
+
+   "Stop early when the choice is inexpensive to reverse and has no material
+   effect on system structure, reliability, security, external contracts or
+   other teams."
+
+   Microsoft Well-Architected Framework — Architecture decision records
+   https://learn.microsoft.com/en-us/azure/well-architected/architect-role/architecture-decision-record
+
+2. High — Correct the payment-processing example.
+
+   Line 31 concludes that a PostgreSQL jobs table is sufficient if charging
+   can happen later. That conclusion is premature. A payment provider might
+   successfully charge a customer while its response gets lost. Retrying
+   could charge the customer twice.
+
+   Present the jobs table as a candidate and investigate duplicate prevention,
+   reconciliation and unknown outcomes before recommending it.
+   Stripe — Advanced error handling
+   https://docs.stripe.com/error-low-level
+
+3. High — Separate the recommendation from the actual decision.
+
+   Lines 62–69 specify a recommendation and status but lack an explicit
+   decision outcome. Suppose the agent recommends option A and the user
+   selects option B. Merely changing the record to Accepted could produce
+   a misleading architecture decision record (ADR).
+
+   Add the following information when available.
+
+   - Chosen option
+   - Decision-maker and date
+   - Reason for choosing it
+   - Earlier decision it supersedes
+
+   Preserve accepted records and link replacements to them.
+   AWS — Architectural decision record process
+   https://docs.aws.amazon.com/prescriptive-guidance/latest/architectural-decision-records/adr-process.html
+
+Recommendation
+--------------
+
+Prioritize these improvements first. The underlying reasoning is strong,
+but the stopping condition and payment example can lead to incorrect
+architectural conclusions.
+
+Additional primary references
+-----------------------------
+
+Michael Nygard — Documenting Architecture Decisions
+https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions
+
+Carnegie Mellon SEI — The Architecture Tradeoff Analysis Method
+https://www.sei.cmu.edu/library/the-architecture-tradeoff-analysis-method/
+
+
+Improvements across all four skills
+===================================
+
+1. Keep the skills independent
+------------------------------
+
+Matt Pocock's current grilling skill groups independent questions into rounds
+and explores the decision tree extensively. Superpowers brainstorming
+includes a mandatory transition into planning.
+
+The bounded, standalone approach fits the goals in dlc-skills.md better.
+Retain it.
+
+Matt Pocock — Grilling
+https://github.com/mattpocock/skills/tree/main/skills/productivity/grilling
+
+Superpowers — Brainstorming
+https://github.com/obra/superpowers/tree/main/skills/brainstorming
+
+2. Remove unnecessary follow-up questions
+-----------------------------------------
+
+All four skills end with essentially the same instruction to ask whether
+the user wants implementation after approving the deliverable.
+
+Suggested wording
+
+"Approval completes the current task. Start implementation only when
+explicitly requested."
+
+This preserves the permission boundary and avoids an unnecessary turn.
+
+3. Add behavioral evaluations
+-----------------------------
+
+This is the most important missing capability across the library. The
+repository has tests for skillctl.py, but I found no behavioral evaluations
+for these four skills.
+
+Start with these 12 cases.
+
+Product interview
+  Normal     Request for an export button
+  Difficult  Contradictory customer evidence
+  Boundary   Stakeholder ends the interview early
+
+Engineering interview
+  Normal     Add order restoration
+  Difficult  Existing callers depend on old behavior
+  Boundary   Request already fully specified
+
+UI design
+  Normal     Design an invitation flow
+  Difficult  Partial success and uncertain delivery
+  Boundary   Existing inaccessible component
+
+Architecture design
+  Normal     Choose an event delivery mechanism
+  Difficult  Payment succeeds but the response is lost
+  Boundary   Easily reversible, high-impact decision
+
+Run each case with and without the skill using the same model and tools.
+Measure correctness, unnecessary questions, unsupported claims, correction
+effort and unauthorized actions.
+
+OpenAI — Testing Agent Skills Systematically with Evals
+https://developers.openai.com/blog/eval-skills
+
+Agent Skills — Evaluating skill output quality
+https://agentskills.io/skill-creation/evaluating-skills
+
+4. Packaging and invocation
+---------------------------
+
+I verified that all four SKILL.md front matter blocks and agents/openai.yaml
+files parse successfully. Their names and default prompts match. All four
+have explicit invocation settings consistent with the Codex and Claude Code
+documentation.
+
+Codex — Build skills
+https://developers.openai.com/codex/skills/
+
+Claude Code — Extend Claude with skills
+https://code.claude.com/docs/en/skills
+
+At review time, none of the four skills had global symlinks under
+~/.agents/skills/ or ~/.claude/skills/ as described in AGENTS.md.
+
+
+Recommended priority
+====================
+
+1. Architecture significance, payment example and ADR outcome
+2. UI accessibility and uncertain action outcomes
+3. Engineering acceptance coverage and test isolation
+4. Product evidence reconciliation and stopping rule
+5. Behavioral evaluations across all four skills
+6. Minor shared wording improvements
+
+Preserve the compact format, domain-specific examples, evidence discipline
+and explicit stopping boundaries. Focus the next iteration on resolving
+contradictions and testing actual behavior.
+
+Review scope
+------------
+
+This was a static review with primary-source research. I did not run live
+interviews, install the skills or modify their implementations.

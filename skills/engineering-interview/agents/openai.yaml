@@ -1,0 +1,6 @@
+interface:
+  display_name: "Engineering Interview"
+  short_description: "Clarify how a request fits the existing system"
+  default_prompt: "Use $engineering-interview to clarify how this request should behave in the existing system."
+policy:
+  allow_implicit_invocation: false

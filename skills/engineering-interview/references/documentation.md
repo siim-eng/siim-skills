@@ -1,10 +1,12 @@
+<!-- Maintainers: edit shared/documentation/conventions.md in the skills repository, then run scripts/sync_documentation.py there. It overwrites the copies bundled with the skills. -->
+
 # Project documentation
 
 Use the lookup rules within the requested scope and revision. If the task has no project documents, work from the supplied material. No skill requires a previous interview, ticket or document.
 
 ## Find the relevant evidence
 
-<!-- documentation-lookup:start -->
+<!-- documentation-lookup:start, kept in sync by scripts/sync_documentation.py in the skills repository -->
 Check applicable project guidance in `AGENTS.md` and `CLAUDE.md` first, then consult `docs/README.md` if present. Leave the index untouched unless explicitly authorized to create or edit it.
 
 Follow the project's layout. By default, resolve `<change>/TASK-03` at `docs/changes/<change>/tasks.md#task-03`. Follow relevant links to `docs/features/<capability>/` and `docs/architecture/decisions/`. Skip `docs/archive/` unless history matters. Scan filenames, frontmatter and headings first. Read only the sections needed to answer the request.
@@ -27,6 +29,8 @@ Return the result in the conversation by default. When asked to save, use the re
 | Technical brief | `docs/features/<capability>/engineering.md` | Update the affected behavior, requirements and checks in place. |
 | UI design | `docs/features/<capability>/ui.md` | Update the affected flows and states in place. Keep requested supporting assets in the adjacent `assets/` directory. |
 | Architecture decision | `docs/architecture/decisions/NNNN-title.md` | Use the next available repository-wide number for a new decision. |
+
+Terms, rules and contracts shared by several capabilities belong in `docs/glossary.md`, `docs/architecture/overview.md` or a page under `docs/reference/` such as `permissions.md`. Check there when a request relies on one, and link to it instead of repeating it. Suggest moving established shared knowledge there when useful. Change these pages only when the user requests or approves it.
 
 Reuse a capability across releases and renames. Use short lowercase names with hyphens for new directories. For a change use its issue key or a unique descriptive name. Check active and archived directory names for collisions. A change may affect several capabilities.
 
@@ -52,6 +56,6 @@ For an accepted replacement, link the earlier decision and set `supersedes: ADR-
 
 Check changed metadata, links and ID headings. For the default format, when execution is permitted, run the bundled helper with `python3 -I <skill>/scripts/check_documentation.py --root <project> <file> ...`. Use the installed skill directory and project-relative file arguments. Check related files together for duplicate IDs. If the project tracks retired IDs, `--retired-ids <file>` accepts one entry such as `docs/features/invoice-export#REQ-01` per line. Otherwise consult available history when assigning IDs.
 
-The helper covers flat frontmatter, inline local links and ID anchors. Check any manual review items yourself. If execution is unavailable or the project uses a different format, check manually. Report saved paths, material changes, unresolved conflicts, failed or skipped checks and related documents that need review.
+The helper covers flat frontmatter, inline local links, ID headings and anchors, and ADR numbers and replacement links. Check any manual review items yourself. If execution is unavailable or the project uses a different format, check manually. Report saved paths, material changes, unresolved conflicts, failed or skipped checks and related documents that need review.
 
 Archiving is a separate action. A finished checklist alone proves neither shipment nor permission. Only after confirmed shipment and an explicit archive request, check that lasting rules are captured, incoming links will survive and the destination is free. If an issue remains outside scope, leave the files in place and report it. Otherwise move the entire change directory to `docs/archive/<change>/`, preserving the depth of links to living documents. Use the release revision for historical behavior.

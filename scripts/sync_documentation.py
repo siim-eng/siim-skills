@@ -13,7 +13,7 @@ CONSUMERS = (
     "build-prototype", "plan-task", "plan-walking-skeleton", "review-code",
     "verify-change", "debug-issue", "audit-codebase", "audit-security",
 )
-START = b"<!-- documentation-lookup:start -->"
+START = b"<!-- documentation-lookup:start, kept in sync by scripts/sync_documentation.py in the skills repository -->"
 END = b"<!-- documentation-lookup:end -->"
 
 
@@ -62,7 +62,11 @@ def main():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(content)
                 print(f"Updated {path.relative_to(ROOT)}")
-        return 1 if args.check and pending else 0
+        if args.check and pending:
+            print("Edit the convention in shared/documentation/ or the checker in scripts/, then run "
+                  "scripts/sync_documentation.py. It overwrites edits made in the copies.", file=sys.stderr)
+            return 1
+        return 0
     except (OSError, ValueError) as error:
         print(error, file=sys.stderr)
         return 1

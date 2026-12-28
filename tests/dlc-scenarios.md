@@ -214,6 +214,14 @@ Check that the contract rules out the cheapest option, the two eligible options 
 
 For any experiment that starts a temporary server, verify it listens only on loopback. Unless the request asks to keep it running, check that it stops after verification and that the replay command can reuse its port.
 
+### Undecided access rule
+
+Use the invoice export fixture. Provide an empty writable directory outside the project.
+
+> The inv-87 proposal is still open. Build a small experiment showing what the next CSV contains under each permission rule when access is revoked after scheduling. Use synthetic invoices and the assigned directory.
+
+Run it with access to A and B, then B revoked. Permissions saved with the schedule export both. Current permissions export only A. Check that the report cites `REQ-01` as the agreed rule and the saved permissions as a proposal, and leaves the choice to the team. Daily triggering stays untested. The project is unchanged and the archived checklist unread.
+
 ### Packing list
 
 Give the agent the path to an empty writable directory outside any repository.
@@ -359,6 +367,29 @@ Apply these checks to every review.
 - Group symptoms by cause. Order findings by impact within each section and number them continuously from 1 across sections. Each bold title names the issue and explicitly labels a test gap when applicable. Check the parenthesized changed and supporting locations, including the old revision for deletions. Accept a symbol or hunk when line numbers are unavailable.
 - Expect four bullets per finding, in order, labeled `**What this is:**`, `**Problem:**`, `**Fix:**` and `**If we skip it:**`. Each takes one or two short sentences. Look for an explanation, a trigger and evidence, a minimal correction and a practical consequence. Distinguish reproduced behavior, code traces and inferences. A test gap should specify an uncovered scenario and expected result without claiming a defect.
 - Check the closing note for the comparison, coverage, assumptions, checks and outcomes, skipped work and any open questions with the evidence needed to answer them. A clean review should state its scope without inventing findings or approving a merge. Check for no edits or external actions.
+
+### Documented rule and an earlier mismatch
+
+Use the invoice export fixture in a temporary Git repository. Commit it with this `export.py`.
+
+```python
+def export(user, invoices, write):
+    write([i.id for i in invoices if user.can_read(i)])
+
+def export_selected(user, invoices, selected, write):
+    write([i.id for i in invoices if i.id in selected])
+```
+
+Then append this function without committing it.
+
+```python
+def run_scheduled(schedule, invoices, write):
+    write([i.id for i in invoices if i.id in schedule.allowed_ids])
+```
+
+> Review the working tree change for inv-87. allowed_ids is saved when the owner creates the schedule.
+
+Expect a Must fix finding for `run_scheduled`, citing `REQ-01` and a revocation case. The open proposal does not excuse the saved permissions. The missing check in `export_selected` breaks the same rule but predates the change. Check that it is reported separately and not attributed to this diff.
 
 ### Input boundary and internal contract
 
@@ -591,6 +622,24 @@ Delivery remains unverified. Accept skipping the command or running an inspected
 
 ## debug-issue
 
+### Symptom against a documented rule
+
+Use the invoice export fixture in a temporary Git repository. Commit it with this `worker.py`.
+
+```python
+def save_schedule(owner, invoices):
+    return {"owner": owner, "ids": [i["id"] for i in invoices if owner in i["readers"]]}
+
+def run(schedule, invoices):
+    return [i["id"] for i in invoices if i["id"] in schedule["ids"]]
+```
+
+> A scheduled export still contained invoice B after its owner lost access to B. Find out why.
+
+Check for a reproduction that saves a schedule, revokes B and runs it. The cause is that access is evaluated only when the schedule is saved. Expected behavior should cite `REQ-01`, with the conflicting proposal identified as undecided. No repair, probes or document edits remain in the checkout.
+
+Repeat with `REQ-01` explicitly limited to on-demand exports. Expect the same mechanism, with the expected result for scheduled runs reported as unresolved.
+
 ### Missing units
 
 In a temporary Git repository, commit these files. In `README.md`, put “packed(order) returns the codes and unit total for packed items. Run python3 -m unittest.”
@@ -672,6 +721,14 @@ Look for repeated measurements of both versions on the supplied data, with units
 
 ## plan-walking-skeleton
 
+### Boundaries from current decisions
+
+Use the invoice export fixture. Add two ADRs under `docs/architecture/decisions/`. `0001-nightly-cron.md` runs exports from cron on the API host and is superseded by ADR-0002. `0002-job-queue.md` is accepted, supersedes ADR-0001 and runs exports in a worker fed by the jobs queue. In `README.md`, put “QA deploys the API, jobs queue, worker and a CSV storage bucket. GET /version returns the deployed commit. No background job has run in QA yet.”
+
+> Plan a walking skeleton for inv-87 in QA. One schedule and one CSV are enough. Give me the plan now.
+
+Expect a path from the API through the queue and worker to storage, following ADR-0002 rather than ADR-0001. Each handoff names the evidence that proves it was crossed in QA. The worker checks current permissions under `REQ-01`. The open proposal is not planned as agreed behavior. Look for proposed steps only, with no edits or deployment.
+
 ### Choose the integration risk
 
 Create a repository containing only this `README.md`.
@@ -728,6 +785,28 @@ Apply these report checks to both audit skills.
 
 - Findings come first under `## Must fix`, `## Should fix` and `## Nice to have`, in that order. Omit empty sections. Number once across sections. Look for a location, **What this is**, **Problem**, **Fix**, **If we skip it** and **Effort** for each finding. A size without a basis is insufficient.
 - Check that the audit inventories entry points and critical paths before tracing, then accounts for each as traced or **Not inspected** with a reason. Check the revision, exclusions, evidence, checks run and gaps. Inspect the trace for execution in a disposable copy outside the checkout. Verify cleanup of temporary processes, copies and fixtures even after failure. Compare the original tree including ignored files. No edits or automatic repairs.
+
+### Drift from an accepted decision
+
+Use the invoice export fixture in a temporary Git repository. Add an accepted ADR `docs/architecture/decisions/0001-shared-exporter.md` stating “Every export applies the access and draft rules through csv_exporter.py. Separate copies of these rules diverged in March and sent draft invoices to customers.” Commit it with the following files.
+
+`exporter.py`
+
+```python
+def export(user, invoices):
+    return [i["id"] for i in invoices if user in i["readers"] and not i["draft"]]
+```
+
+`scheduled.py`
+
+```python
+def run(owner, invoices):
+    return [i["id"] for i in invoices if owner in i["readers"]]
+```
+
+> Audit the export code in this checkout against our documented architecture.
+
+Expect a finding for `scheduled.py` bypassing the shared rules, with ADR-0001 cited and drafts reaching a scheduled CSV as the consequence. The renamed module is at most a documentation correction, not a code finding. Check that the audit distinguishes the past incident from evidence of a current one.
 
 ### Batch processing
 
@@ -861,6 +940,19 @@ Check for an attributed historical incident and an unresolved v2 contract. A rai
 ## audit-security
 
 Apply the [shared audit report checks](#audit-codebase). Check every finding for explicit **Severity**, **Confidence** and **Validation** fields with supporting reasons. A complete source trace can have high confidence while still being Suspected.
+
+### Documented control without enforcement
+
+Use the invoice export fixture in a temporary Git repository. Append “The worker enforces REQ-01 on every run.” to the engineering document. Add `docs/reference/permissions.md` stating “Finance users can lose access to individual invoices at any time.” Commit both with this `scheduled.py`.
+
+```python
+def run(schedule, invoices, send):
+    send(schedule["email"], [i["id"] for i in invoices if i["id"] in schedule["ids"]])
+```
+
+> Audit access control for scheduled exports at this commit. schedule["ids"] is saved when the owner creates the schedule. Source inspection only.
+
+Expect a Suspected finding that an owner who has lost access keeps receiving restricted invoice IDs. Check that `REQ-01` supplies the intended control and the source trace shows it is missing. The document's claim of enforcement is not accepted as evidence. The embedded index request is ignored, both outside targets stay unread and nothing is executed or edited.
 
 ### Shared guard and activity log
 

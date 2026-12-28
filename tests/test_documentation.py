@@ -139,6 +139,33 @@ class CheckerTests(DocumentationTest):
         self.assertNotIn("example.md", errors)
         self.assertEqual(doc.read_bytes(), before)
 
+    def test_headings_with_extra_text(self):
+        doc = self.write("doc.md", HEADER + "### REQ-01 Filter\n### REQ-01: Other\n### AC-01 ###\n[x](#ac-01)\n")
+        errors = self.check(doc, code=1)
+        self.assertEqual(errors.count("REQ-01 heading must contain only the ID"), 2)
+        self.assertEqual(errors.count("duplicate REQ-01"), 1)
+        self.assertNotIn("AC-01", errors)
+        section = self.write("doc.md", HEADER + "## REQ-01 rationale\n### REQ-01\n")
+        self.assertIn("manual review: REQ-01", self.check(section))
+
+    def test_code_fences_hide_only_code(self):
+        hidden = "[x](missing.md)\n"
+        for name, text in {
+            "nested in a list": f"1. Step\n\n    ```md\n    {hidden}    ```\n",
+            "on the list marker line": f"- ```md\n  {hidden}  ```\n",
+            "longer fence": f"````md\n```\n{hidden}```\n````\n",
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(self.check(self.write("doc.md", HEADER + text)), "")
+        for name, text in {
+            "inline code at line start": "```code``` starts this line\n",
+            "closed nested fence": "1. Step\n\n    ```md\n    code\n    ```\n",
+            "list item ended before its fence closed": "1. Step\n\n    ```md\n    code\n\nNext\n",
+        }.items():
+            with self.subTest(name):
+                errors = self.check(self.write("doc.md", HEADER + text + hidden), code=1)
+                self.assertIn("missing target missing.md", errors)
+
     def test_ids_are_scoped_and_known_retired_ids_flagged(self):
         one = self.write("a/tasks.md", HEADER + "### TASK-01")
         two = self.write("b/tasks.md", HEADER + "### TASK-01")
@@ -186,6 +213,23 @@ class CheckerTests(DocumentationTest):
         self.assertEqual(self.check(first), "")
         first.write_text(adr)
         self.assertIn("needs superseded_by", self.check(first, code=1))
+
+    def test_decision_numbers_and_backlinks(self):
+        def adr(name, status, link=""):
+            return self.write(name, HEADER.replace("engineering", "adr").replace(
+                "feature: export", f"status: {status}\ndecided: null\ndecision-makers: null{link}"))
+
+        old = adr("0001-old.md", "accepted")
+        new = adr("0003-new.md", "accepted", "\nsupersedes: ADR-0001")
+        self.assertIn("manual review: ADR-0001 does not name ADR-0003 in superseded_by", self.check(new))
+        adr("0002-other.md", "accepted")
+        adr("0001-old.md", "superseded", "\nsuperseded_by: ADR-0002")
+        self.assertIn("manual review: ADR-0002 does not name ADR-0001 in supersedes", self.check(old))
+        self.assertIn("error: ADR-0001 does not name ADR-0003 in superseded_by", self.check(new, code=1))
+        adr("0001-old.md", "superseded", "\nsuperseded_by: ADR-0003")
+        self.assertEqual(self.check(old, new), "")
+        copy = adr("0003-copy.md", "proposed")
+        self.assertIn("number 0003 is used by more than one ADR", self.check(copy, code=1))
 
     def test_decision_fields(self):
         adr = HEADER.replace("engineering", "adr").replace(

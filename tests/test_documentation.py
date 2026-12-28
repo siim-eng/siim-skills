@@ -78,14 +78,17 @@ class PackagingTests(DocumentationTest):
         shutil.copytree(ROOT / "skills", self.root / "skills")
         script = self.root / "scripts" / SYNC.name
         ref = self.root / "skills/ui-design/references/documentation.md"
+        bundled = self.root / "skills/ui-design/scripts/check_documentation.py"
         entry = self.root / "skills/plan-task/SKILL.md"
         expected = entry.read_bytes() + b"\nPersonal edit.\n"
         damaged = expected.replace(b"docs/archive/", b"obsolete/")
         entry.write_bytes(damaged)
         ref.unlink()
+        bundled.write_text("# stale\n")
         result = run_script(script, "--check")
         self.assertEqual(result.returncode, 1)
         self.assertIn("ui-design/references", result.stderr)
+        self.assertIn("ui-design/scripts/check_documentation.py", result.stderr)
         self.assertIn("plan-task/SKILL.md", result.stderr)
         self.assertFalse(ref.exists())
         self.assertEqual(entry.read_bytes(), damaged)
@@ -93,6 +96,7 @@ class PackagingTests(DocumentationTest):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(entry.read_bytes(), expected)
         self.assertEqual(ref.read_bytes(), (ROOT / SOURCE).read_bytes())
+        self.assertEqual(bundled.read_bytes(), CHECK.read_bytes())
         self.assertEqual(run_script(script, "--check").returncode, 0)
         self.assertEqual(run_script(script).stdout, "")
         entry.write_bytes(expected.replace(b"documentation-lookup:end", b"broken"))
@@ -154,6 +158,7 @@ class CheckerTests(DocumentationTest):
             "nested in a list": f"1. Step\n\n    ```md\n    {hidden}    ```\n",
             "on the list marker line": f"- ```md\n  {hidden}  ```\n",
             "longer fence": f"````md\n```\n{hidden}```\n````\n",
+            "double-backtick inline code": "See ``[x](missing.md)`` and ``a ` [y](missing.md)``.\n",
         }.items():
             with self.subTest(name):
                 self.assertEqual(self.check(self.write("doc.md", HEADER + text)), "")
@@ -165,15 +170,22 @@ class CheckerTests(DocumentationTest):
             with self.subTest(name):
                 errors = self.check(self.write("doc.md", HEADER + text + hidden), code=1)
                 self.assertIn("missing target missing.md", errors)
+        titled = self.write("doc.md", HEADER.replace("Export", '"See [x](missing.md)"'))
+        self.assertEqual(self.check(titled), "")
 
     def test_ids_are_scoped_and_known_retired_ids_flagged(self):
         one = self.write("a/tasks.md", HEADER + "### TASK-01")
         two = self.write("b/tasks.md", HEADER + "### TASK-01")
         self.assertEqual(self.check(one, two), "")
-        history = self.write("retired.txt", "a#TASK-01\n")
+        self.assertEqual(self.check("a/tasks.md", "./a/tasks.md"), "")
+        history = self.write("retired.txt", "a#TASK-01 \n")
         result = self.check("--retired-ids", history, one, two)
         self.assertEqual(result.count("possible reuse"), 1)
         self.assertIn("manual review", result)
+        bad_history = self.write("bad.txt", "missing-separator\n")
+        bad = run_script(CHECK, "--root", self.root, "--retired-ids", bad_history, one)
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn("expected directory#ID", bad.stderr)
 
     def test_outside_targets_rejected_before_reading(self):
         outside = self.root.parent / "outside.md"
@@ -193,7 +205,9 @@ class CheckerTests(DocumentationTest):
     def test_frontmatter(self):
         for header, error in [
             ("", "frontmatter"),
+            ("---\n# Heading\n\nText.\n---\n", "missing or invalid title"),
             (HEADER.replace('"2026-12-29"', "2026-12-29"), "quoted"),
+            (HEADER.replace('"2026-12-29"', '"2026-12-29'), "quoted"),
             (HEADER.replace("12-29", "02-30"), "date"),
             (HEADER.replace("feature: export", "feature:"), "omit feature"),
             (HEADER.replace("title:", "status: draft\ntitle:"), "only ADRs"),
@@ -201,6 +215,15 @@ class CheckerTests(DocumentationTest):
         ]:
             with self.subTest(header=header):
                 self.assertIn(error, self.check(self.write("doc.md", header), code=1))
+        mixed = self.write("doc.md", "---\ntitle: 'Export'\ntype: engineering\nstatus: draft\nupdated: 2026-12-29\n---\n")
+        errors = self.check("doc.md", code=1)
+        self.assertIn("doc.md:2: manual review: unsupported YAML in title", errors)
+        self.assertIn("doc.md:5: error: updated needs a quoted", errors)
+        self.assertIn("doc.md:1: error: only ADRs use status", errors)
+        self.assertNotIn(str(self.root), errors)
+        multiline = self.write("adr.md", '---\ntitle: Choice\ntype: adr\nstatus: accepted\n'
+                               'decided: "2026-12-29"\ndecision-makers:\n  - Owner\nupdated: "2026-12-29"\n---\n')
+        self.assertIn("manual review: unsupported YAML structure", self.check(multiline))
 
     def test_decision_replacements(self):
         adr = HEADER.replace("engineering", "adr").replace("feature: export", "status: superseded")
@@ -239,3 +262,11 @@ class CheckerTests(DocumentationTest):
         for field in ("decision-makers: []", "decision-makers: 3", "decision-makers: [false]"):
             invalid = adr.replace("decision-makers: null", field)
             self.assertIn("decision-makers", self.check(self.write("decision.md", invalid), code=1))
+        outside = self.root.parent / "0001-out.md"
+        outside.write_text("outside", encoding="utf-8")
+        self.addCleanup(outside.unlink)
+        (self.root / "0001-out.md").symlink_to(outside)
+        ref = self.write("0002-ref.md", adr.replace("updated:", "supersedes: ADR-0001\nupdated:") + "\n[x](missing.md)\n")
+        errors = self.check("0002-ref.md", code=1)
+        self.assertIn("0002-ref.md:7: error: path leaves project root", errors)
+        self.assertIn("0002-ref.md:11: error: missing target missing.md", errors)

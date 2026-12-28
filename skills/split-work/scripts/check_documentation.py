@@ -20,10 +20,29 @@ LINK = re.compile(r'\]\(([^()\s]+)\)')
 STATES = ("proposed", "accepted", "rejected", "superseded", "deprecated")
 
 
+def strip_code(line):
+    """Remove inline code spans, matching each backtick run to the next run of equal length."""
+    if "`" not in line:
+        return line
+    out, pos, runs, i = [], 0, list(re.finditer(r"`+", line)), 0
+    while i < len(runs):
+        start, length = runs[i].start(), runs[i].end() - runs[i].start()
+        end = next((j for j in range(i + 1, len(runs)) if runs[j].end() - runs[j].start() == length), None)
+        if end is None:
+            i += 1
+            continue
+        out.append(line[pos:start])
+        pos = runs[end].end()
+        i = end + 1
+    out.append(line[pos:])
+    return "".join(out)
+
+
 def body(lines):
-    """Yield numbered Markdown lines outside code fences."""
+    """Yield numbered Markdown lines after frontmatter and outside code fences."""
+    start = lines.index("---", 1) + 1 if lines[:1] == ["---"] and "---" in lines[1:] else 0
     fence, column = "", 0
-    for number, line in enumerate(lines, 1):
+    for number, line in enumerate(lines[start:], start + 1):
         text = line.expandtabs(4).rstrip()
         code = text.lstrip(" ")
         indent = len(text) - len(code)
@@ -35,7 +54,7 @@ def body(lines):
         elif marker := FENCE.match(text):
             column, fence = len(marker[1]), marker[2]
         else:
-            yield number, re.sub(r"`[^`]*`", "", line)
+            yield number, strip_code(line)
 
 
 def headings(lines):
@@ -62,6 +81,7 @@ class Checker:
         self.ids = {}
         self.anchors = {}
         self.retired = set()
+        self.seen = set()
 
     def report(self, file, line, message, *, manual=False):
         if not manual:
@@ -75,33 +95,51 @@ class Checker:
             raise ValueError("path leaves project root")
         return resolved
 
-    def metadata(self, file, lines):
+    def metadata(self, label, file, lines):
         # Only the templates' flat YAML subset. Never evaluate YAML tags or aliases.
         if not lines or lines[0] != "---" or "---" not in lines[1:]:
-            self.report(file, 1, "missing or unterminated frontmatter")
+            self.report(label, 1, "missing or unterminated frontmatter")
             return
-        fields = {}
+        fields, skipped = {}, set()
+        last_key, in_block = None, False
         for n, line in enumerate(lines[1:lines.index("---", 1)], 2):
-            if not line.strip() or line.startswith("#"):
+            if not line.strip() or line.lstrip(" \t").startswith("#"):
                 continue
+            if line[0] in (" ", "\t"):
+                if not in_block:
+                    if last_key is not None and fields.get(last_key) is None:
+                        skipped.add(last_key)
+                    self.report(label, n, "unsupported YAML structure", manual=True)
+                    in_block = True
+                continue
+            in_block = False
             match = re.fullmatch(r"([\w-]+):(?:[ \t]+(.*))?", line)
             if not match:
-                self.report(file, n, "unsupported YAML structure", manual=True)
-                return
+                last_key = None
+                self.report(label, n, "unsupported YAML structure", manual=True)
+                continue
             key = match[1]
+            last_key = key
             raw = (match[2] or "").strip()
             value = raw
-            if key in fields:
-                self.report(file, n, f"duplicate field {key}")
+            if key in fields or key in skipped:
+                self.report(label, n, f"duplicate field {key}")
             if value.startswith(('"', '[', '{')):
                 try:
                     value = json.loads(value)
                 except ValueError:
-                    self.report(file, n, f"unsupported or malformed {key}", manual=True)
-                    return
+                    if key in ("updated", "decided", "date"):
+                        self.report(label, n, f'{key} needs a quoted "YYYY-MM-DD" date')
+                    else:
+                        self.report(label, n, f"unsupported or malformed {key}", manual=True)
+                    skipped.add(key)
+                    continue
             elif value.startswith(("'", "|", ">", "!", "&", "*")) or " #" in value:
-                self.report(file, n, f"unsupported YAML in {key}", manual=True)
-                return
+                self.report(label, n, f"unsupported YAML in {key}", manual=True)
+                skipped.add(key)
+                if value[:1] in ("|", ">"):
+                    in_block = True
+                continue
             elif value in ("null", ""):
                 value = None
             fields[key] = value
@@ -111,65 +149,82 @@ class Checker:
                         raise ValueError
                     datetime.date.fromisoformat(value)
                 except ValueError:
-                    self.report(file, n, f'{key} needs a quoted "YYYY-MM-DD" date')
+                    self.report(label, n, f'{key} needs a quoted "YYYY-MM-DD" date')
             if key == "decision-makers" and value is not None:
                 if not isinstance(value, list) or not value or not all(isinstance(v, str) and v.strip() for v in value):
-                    self.report(file, n, "decision-makers needs a list of names or null")
+                    self.report(label, n, "decision-makers needs a list of names or null")
             if key == "feature" and (not isinstance(value, str) or not value.strip()):
-                self.report(file, n, "omit feature for cross-cutting work")
+                self.report(label, n, "omit feature for cross-cutting work")
             if key in ("supersedes", "superseded_by"):
                 adr = re.fullmatch(r"ADR-([0-9]{4,})", str(value))
                 if not adr:
-                    self.report(file, n, f"invalid {key} ID")
+                    self.report(label, n, f"invalid {key} ID")
                     continue
                 matches = list(file.parent.glob(f"{adr[1]}-*.md"))
-                if len(matches) != 1 or self.local(matches[0]) == file or not matches[0].is_file():
-                    self.report(file, n, f"{key} must name one other existing ADR")
+                if len(matches) != 1:
+                    self.report(label, n, f"{key} must name one other existing ADR")
+                    continue
+                try:
+                    other = self.local(matches[0])
+                except (OSError, RuntimeError, ValueError) as error:
+                    self.report(label, n, str(error))
+                    continue
+                if other == file or not other.is_file():
+                    self.report(label, n, f"{key} must name one other existing ADR")
                 elif own := ADR_FILE.match(file.name):
                     back = "superseded_by" if key == "supersedes" else "supersedes"
-                    named = linked_adr(self.local(matches[0]), back)
+                    try:
+                        named = linked_adr(other, back)
+                    except (OSError, UnicodeError) as error:
+                        self.report(label, n, str(error))
+                        continue
                     if named != f"ADR-{own[1]}":
                         # An older record can await its backlink, and one ADR can replace several.
                         # Naming a different successor is a contradiction.
-                        self.report(file, n, f"{value} does not name ADR-{own[1]} in {back}",
+                        self.report(label, n, f"{value} does not name ADR-{own[1]} in {back}",
                                     manual=key == "superseded_by" or not named)
         for key in ("title", "type", "updated"):
-            if not isinstance(fields.get(key), str) or not fields[key].strip():
-                self.report(file, 1, f"missing or invalid {key}")
+            if key not in skipped and (not isinstance(fields.get(key), str) or not fields[key].strip()):
+                self.report(label, 1, f"missing or invalid {key}")
+        if "type" in skipped:
+            return
         if fields.get("type") == "adr":
             own = ADR_FILE.match(file.name)
             if own and len(list(file.parent.glob(f"{own[1]}-*.md"))) > 1:
-                self.report(file, 1, f"number {own[1]} is used by more than one ADR")
-            if fields.get("status") not in STATES:
-                self.report(file, 1, "missing or invalid ADR status")
-            if fields.get("status") == "superseded" and "superseded_by" not in fields:
-                self.report(file, 1, "superseded ADR needs superseded_by")
-            if fields.get("status") != "superseded" and "superseded_by" in fields:
-                self.report(file, 1, "only superseded ADRs have superseded_by")
-            if fields.get("status") == "accepted":
-                if not {"decided", "date"}.intersection(fields) or "decision-makers" not in fields:
-                    self.report(file, 1, "record the decision date and decision-makers or use null")
+                self.report(label, 1, f"number {own[1]} is used by more than one ADR")
+            if "status" not in skipped:
+                if fields.get("status") not in STATES:
+                    self.report(label, 1, "missing or invalid ADR status")
+                if fields.get("status") == "superseded" and "superseded_by" not in fields and "superseded_by" not in skipped:
+                    self.report(label, 1, "superseded ADR needs superseded_by")
+                if fields.get("status") != "superseded" and ("superseded_by" in fields or "superseded_by" in skipped):
+                    self.report(label, 1, "only superseded ADRs have superseded_by")
+                if fields.get("status") == "accepted":
+                    has_date = bool({"decided", "date"}.intersection(fields) or {"decided", "date"}.intersection(skipped))
+                    has_makers = "decision-makers" in fields or "decision-makers" in skipped
+                    if not has_date or not has_makers:
+                        self.report(label, 1, "record the decision date and decision-makers or use null")
         else:
-            if "status" in fields:
-                self.report(file, 1, "only ADRs use status in the default format")
+            if "status" in fields or "status" in skipped:
+                self.report(label, 1, "only ADRs use status in the default format")
             if fields.get("type") not in ("engineering", "ui", "tasks", "product"):
-                self.report(file, 1, "unsupported document type", manual=True)
+                self.report(label, 1, "unsupported document type", manual=True)
 
-    def link(self, file, n, destination):
+    def link(self, label, file, n, destination):
         if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:|^//", destination):
-            self.report(file, n, "external link skipped", manual=True)
+            self.report(label, n, "external link skipped", manual=True)
             return
         path, _, anchor = destination.partition("#")
         path = unquote(path.partition("?")[0])
         target = self.local(file.parent / path) if path else file
         if target.is_dir():
             if anchor:
-                self.report(file, n, "check directory fragment manually", manual=True)
+                self.report(label, n, "check directory fragment manually", manual=True)
         elif not target.is_file():
-            self.report(file, n, f"missing target {destination}")
+            self.report(label, n, f"missing target {destination}")
         elif anchor:
             if not re.fullmatch(ITEM, anchor.upper()) or target.suffix != ".md":
-                self.report(file, n, "unsupported fragment, check manually", manual=True)
+                self.report(label, n, "unsupported fragment, check manually", manual=True)
                 return
             if target not in self.anchors:
                 lines = target.read_text(encoding="utf-8").splitlines()
@@ -177,16 +232,19 @@ class Checker:
                     item.lower() for _, level, item, extra in headings(lines) if level == 3 and not extra
                 }
             if anchor not in self.anchors[target]:
-                self.report(file, n, f"missing ID anchor #{anchor}")
+                self.report(label, n, f"missing ID anchor #{anchor}")
 
     def check(self, path):
         n = 1
         try:
             file = self.local(path)
+            if file in self.seen:
+                return
+            self.seen.add(file)
             if not file.is_file():
                 raise ValueError("expected a document file")
             lines = file.read_text(encoding="utf-8").splitlines()
-            self.metadata(file, lines)
+            self.metadata(path, file, lines)
             for n, level, item, extra in headings(lines):
                 if extra and level != 3:
                     self.report(path, n, f"{item} starts a section heading, check that it defines no item", manual=True)
@@ -204,7 +262,7 @@ class Checker:
             for n, line in body(lines):
                 for link in LINK.finditer(line):
                     try:
-                        self.link(file, n, link[1])
+                        self.link(path, file, n, link[1])
                     except (OSError, RuntimeError, ValueError) as error:
                         self.report(path, n, str(error))
                 if "](" in LINK.sub("", line) or "][" in line or re.match(r"^\[.+?\]:", line):
@@ -223,12 +281,15 @@ def main():
         checker = Checker(args.root)
         if args.retired_ids:
             history = checker.local(args.retired_ids).read_text(encoding="utf-8")
-            for line in history.splitlines():
-                if line.strip():
-                    directory, item = line.rsplit("#", 1)
-                    if not directory or not re.fullmatch(ITEM, item.upper()):
-                        parser.error("expected directory#ID in retired ID history")
-                    checker.retired.add((checker.local(directory), item.upper()))
+            for raw in history.splitlines():
+                line = raw.strip()
+                if not line:
+                    continue
+                directory, sep, item = line.rpartition("#")
+                directory, item = directory.strip(), item.strip()
+                if not sep or not directory or not re.fullmatch(ITEM, item.upper()):
+                    parser.error("expected directory#ID in retired ID history")
+                checker.retired.add((checker.local(directory), item.upper()))
     except (OSError, RuntimeError, ValueError) as error:
         parser.error(str(error))
     for file in args.files:

@@ -15,6 +15,10 @@ Stdlib only (Python 3.11+). Commands:
 Downloaded content is treated as untrusted data: it is extracted from a tarball
 (never cloned, never executed), symlinks and special files are dropped, and
 nothing from it is imported or run by this tool.
+
+Skills marked "vendored": false in skills-lock.json can be absent from a
+checkout. Verification still checks their review against the pinned hash,
+scans any installed files and includes them in --upstream comparisons.
 """
 
 from __future__ import annotations
@@ -89,10 +93,11 @@ def days_since(s: str | None) -> int | None:
 # --------------------------------------------------------------------------- lockfile
 
 
-def load_lock() -> dict:
-    if not LOCK_PATH.exists():
+def load_lock(path: Path | None = None) -> dict:
+    path = path or LOCK_PATH
+    if not path.exists():
         return {"version": 1, "skills": {}}
-    return json.loads(LOCK_PATH.read_text())
+    return json.loads(path.read_text())
 
 
 def save_lock(lock: dict) -> None:
@@ -936,6 +941,8 @@ def cmd_update(a) -> int:
                 say(f"    {mark} {f}")
         info["content_sha256"] = tree_hash(dest)
         info["executable"] = executable_files(dest)
+        if entry.get("vendored") is False:
+            info["vendored"] = False
         info["allow"] = entry.get("allow", [])
         info["reviewed"] = None
         lock["skills"][name] = info
@@ -1082,13 +1089,52 @@ def upstream_errors(skills: dict) -> list[str]:
     return errors
 
 
+def export_index(dest: Path, paths: list[str]) -> None:
+    """Read the exact tree Git would commit, without checkout filters or archive exclusions."""
+    # write-tree honors the active index, includes skip-worktree entries and omits intent-to-add.
+    tree = subprocess.check_output(["git", "write-tree"], cwd=ROOT, text=True).strip()
+    entries = subprocess.check_output(["git", "ls-tree", "-r", "-z", tree, "--", *paths], cwd=ROOT)
+    for entry in entries.split(b"\0"):
+        if not entry:
+            continue
+        meta, name = entry.split(b"\t", 1)
+        mode, kind, oid = meta.split()
+        rel = Path(os.fsdecode(name))
+        if kind == b"commit":
+            die(f"{rel}: submodules cannot be verified")
+        if mode not in (b"100644", b"100755"):
+            die(f"{rel}: symlinks and special files cannot be verified")
+        path = dest / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as f:
+            subprocess.run(["git", "cat-file", "blob", oid], cwd=ROOT, stdout=f, check=True)
+        if mode == b"100755":
+            path.chmod(0o755)
+
+
 def cmd_verify(a) -> int:
-    lock = load_lock()
+    if not a.staged:
+        return verify_tree(a, ROOT)
+    paths = ["skills-lock.json", "third_party"]
+    if not a.skip_own:
+        paths.append("skills")
+    with tempfile.TemporaryDirectory(prefix="skillctl-") as tmp:
+        try:
+            export_index(Path(tmp), paths)
+        except (OSError, subprocess.CalledProcessError) as err:
+            die(f"could not read staged files: {err}")
+        return verify_tree(a, Path(tmp))
+
+
+def verify_tree(a, root: Path) -> int:
+    lock = load_lock(root / "skills-lock.json")
+    third_party = root / "third_party"
+    own = root / "skills"
     errors, warnings = [], []
     on_disk = set()
-    if THIRD_PARTY_DIR.is_symlink():
+    if third_party.is_symlink():
         errors.append("third_party is a symlink")
-    for p in sorted(THIRD_PARTY_DIR.iterdir()) if THIRD_PARTY_DIR.exists() else []:
+    for p in sorted(third_party.iterdir()) if third_party.exists() else []:
         if p.is_symlink():
             errors.append(f"third_party/{p.name} is a symlink; vendored skills must be real directories")
         elif p.is_dir():
@@ -1097,14 +1143,19 @@ def cmd_verify(a) -> int:
             errors.append(f"third_party/{p.name} is not a skill directory; loose files are not scanned or tracked")
     for extra in sorted(on_disk - set(lock["skills"])):
         errors.append(f"third_party/{extra} is not in skills-lock.json (add skills with `skillctl.py add`)")
-    for name in sorted(set(lock["skills"]) - on_disk):
-        errors.append(f"{name} is in skills-lock.json but third_party/{name} is missing")
     say("Scanning third-party skills:")
     for name, e in sorted(lock["skills"].items()):
-        d = THIRD_PARTY_DIR / name
-        if name not in on_disk:
+        d = third_party / name
+        if name not in on_disk and e.get("vendored") is not False:
+            errors.append(f"{name} is in skills-lock.json but third_party/{name} is missing")
             continue
-        h = tree_hash(d)
+        h = tree_hash(d) if name in on_disk else e.get("content_sha256")
+        rv = e.get("reviewed")
+        if not h or not rv or rv.get("content_sha256") != h:
+            (errors if a.require_review else warnings).append(f"{name}: current content has not been reviewed (`review {name}`)")
+        if name not in on_disk:
+            say(f"  {name}: not vendored, checked lockfile only")
+            continue
         if h != e.get("content_sha256"):
             errors.append(f"{name}: content differs from what was downloaded (hand-edited?). "
                           f"Vendored skills must only change via `update`.")
@@ -1114,9 +1165,6 @@ def cmd_verify(a) -> int:
                 warnings.append(f"{name}: executable files are not recorded yet (recorded by the next update): {', '.join(executable)}")
         elif executable != e["executable"]:
             errors.append(f"{name}: executable files are {executable}, but {e['executable']} were downloaded")
-        rv = e.get("reviewed")
-        if not rv or rv.get("content_sha256") != h:
-            (errors if a.require_review else warnings).append(f"{name}: current content has not been reviewed (`review {name}`)")
         active, allowed, stale = apply_allowlist(scan_skill(d), d, e.get("allow", []))
         print_findings(name, active, len(allowed))
         warnings += [f"{name}: {s}" for s in stale]
@@ -1126,9 +1174,9 @@ def cmd_verify(a) -> int:
     if a.upstream:
         say("Comparing with upstream:")
         errors += upstream_errors(lock["skills"])
-    if OWN_DIR.exists() and not a.skip_own:
+    if own.exists() and not a.skip_own:
         say("Scanning own skills (report only):")
-        for d in sorted(x for x in OWN_DIR.iterdir() if x.is_dir()):
+        for d in sorted(x for x in own.iterdir() if x.is_dir()):
             print_findings(f"skills/{d.name}", [f for f in scan_skill(d) if f.severity != "low"])
     for w in warnings:
         say(f"warning: {w}")
@@ -1234,6 +1282,7 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("verify", help="lockfile integrity + scan + review status")
     s.add_argument("--fail-on", **fail_kw)
+    s.add_argument("--staged", action="store_true", help="verify the lockfile and skills in Git's active index")
     s.add_argument("--require-review", action="store_true", help="fail (not warn) on unreviewed content")
     s.add_argument("--upstream", action="store_true",
                    help="also download each skill at its pinned commit and compare it with the lockfile")

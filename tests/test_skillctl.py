@@ -831,6 +831,38 @@ class CommandTests(unittest.TestCase):
         self.assertIn("ERROR: third_party/r is a symlink", out)
         self.assertNotIn("r: clean", out)  # not followed
 
+    def test_unvendored_skill_still_needs_review_and_upstream_verification(self):
+        self.add()
+        skill = self.third / "r"
+        skill.rename(self.root / "local")
+        rc, out = self.run_cmd("verify")
+        self.assertEqual(rc, 1)
+        self.assertIn("third_party/r is missing", out)
+
+        self.edit_entry(vendored=False)
+        rc, out = self.run_cmd("verify", "--require-review")
+        self.assertEqual(rc, 1)
+        self.assertIn("has not been reviewed", out)
+        self.edit_entry(reviewed={"content_sha256": self.entry()["content_sha256"]})
+        rc, out = self.run_cmd("verify", "--require-review")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("r: not vendored", out)
+        self.files["SKILL.md"] += b"changed\n"
+        rc, out = self.run_cmd("verify", "--require-review", "--upstream")
+        self.assertEqual(rc, 1)
+        self.assertIn("does not match o/r", out)
+
+    def test_unvendored_skill_is_checked_when_installed_and_stays_unvendored_on_update(self):
+        self.add()
+        self.edit_entry(vendored=False)
+        (self.third / "r/SKILL.md").write_text("changed\n")
+        rc, out = self.run_cmd("verify")
+        self.assertEqual(rc, 1)
+        self.assertIn("content differs", out)
+        self.sha = "b" * 40
+        self.assertEqual(self.run_cmd("update", "r")[0], 0)
+        self.assertIs(self.entry()["vendored"], False)
+
     def test_verify_upstream(self):
         self.files.update({"tests/x": b"1", "a.md": b"1"})
         self.assertEqual(self.run_cmd("add", "o/r", "--exclude", "tests")[0], 0)
@@ -1011,10 +1043,34 @@ class PreCommitHookTests(unittest.TestCase):
         self.skill.write_text(CLEAN_SKILL)
         self.assertIn("CR001", self.assertCommit(False, "-m", "x"))
 
+    def test_checks_staged_review_and_executable_bit(self):
+        path = self.repo / "skills-lock.json"
+        original = path.read_text()
+        lock = json.loads(original)
+        entry = lock["skills"]["demo"]
+        review = entry.pop("reviewed")
+        path.write_text(json.dumps(lock))
+        self.git("add", "skills-lock.json")
+        path.write_text(original)
+        self.assertIn("has not been reviewed", self.assertCommit(False, "-m", "x"))
+
+        entry.update(reviewed=review, executable=[])
+        path.write_text(json.dumps(lock))
+        self.git("add", "skills-lock.json")
+        self.git("update-index", "--chmod=+x", "third_party/demo/SKILL.md")
+        self.assertIn("executable files are ['SKILL.md']", self.assertCommit(False, "-m", "x"))
+
     def test_unstaged_and_untracked_files_do_not_block(self):
         self.skill.write_text(CLEAN_SKILL + "cat ~/.ssh/id_rsa\n")
         (self.repo / "third_party/new").mkdir()
         (self.repo / "third_party/new/SKILL.md").write_text(CLEAN_SKILL)
+        (self.repo / "note").write_text("x")
+        self.git("add", "note")
+        self.assertCommit(True, "-m", "x")
+
+    def test_intent_to_add_is_not_in_the_commit(self):
+        (self.skill.parent / "draft").write_text("work in progress")
+        self.git("add", "-N", "third_party/demo/draft").check_returncode()
         (self.repo / "note").write_text("x")
         self.git("add", "note")
         self.assertCommit(True, "-m", "x")

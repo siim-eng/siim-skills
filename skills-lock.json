@@ -317,7 +317,8 @@
         "at": "2026-12-12T17:22:15Z",
         "content_sha256": "9970ece847aba3fdf9efb5f063b6ef6814dfd1a3577cfcf82103d0b8fbbe7131",
         "notes": "excluded tests; 37 findings allowed after review; update check to archify.si, explainer offers by default"
-      }
+      },
+      "vendored": false
     },
     "asd-ste100": {
       "repo": "danyuchn/asd-ste100-skill",

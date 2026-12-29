@@ -52,4 +52,4 @@ Before delivering the brief, check that no assumption now reads as fact.
 
 Save only on request. Use the user's path, then project conventions, then the change path in [the reference](references/documentation.md). Adapt the [problem brief template](assets/product-template.md) where helpful. Check the result and report the path. Do not change the product, commit, create tickets, contact anyone or start follow-on work.
 
-Approval of the delivered brief, including “go ahead,” completes the task. Confirm briefly and mention any outstanding decision. Do not offer implementation or follow-on work. If the user explicitly requests implementation during the interview, deliver the brief as it stands before starting that separate task.
+With no question pending, acknowledge a bare “go ahead” briefly and stop. Record approval only when the user explicitly approves the brief or a specific decision. Keep outstanding decisions open. Do not offer implementation or follow-on work. If the user explicitly requests implementation during the interview, deliver the brief as it stands before starting that separate task.

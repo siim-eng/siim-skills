@@ -42,7 +42,7 @@ Replace generic claims like “meets WCAG” with observable behavior. For examp
 
 Describe the keyboard path, visible focus and where focus moves after errors, dialogs or navigation. Give controls accessible names. Specify which status changes assistive technology announces without moving focus. Address contrast, cues beyond color and reduced motion where relevant.
 
-On narrow screens, describe what stacks, collapses or moves and how people reach the main actions. Check the layout at high zoom, with long translations and with realistic content volumes.
+On narrow screens, describe what stacks, collapses or moves. Name the primary action and show in the sketch or a sentence where it sits relative to the content and how to reach it. Check the layout at high zoom, with long translations and with realistic content volumes.
 
 ## Show the proposal
 
@@ -59,4 +59,4 @@ When visual detail matters, offer a static mockup. Make one only when requested 
 
 Save only on request. Use the requested path, then project conventions, then [the reference](references/documentation.md). Update agreed flows in place and keep competing proposals separate. Adapt the [UI template](assets/ui-template.md) where helpful. Check links to any saved assets and report the path. Do not edit product code, commit, create tickets, contact anyone or start follow-on work.
 
-Approval of the proposal, including a bare “go ahead,” ends the task. Confirm briefly and name any open decision. Do not offer implementation or follow-on work. Acceptance of a specific mockup offer authorizes that mockup. Treat an explicit request to implement as a separate task, delivering the current proposal first.
+With no question pending, acknowledge a bare “go ahead” briefly and stop. Record proposal approval only when the user explicitly approves it. Acceptance of a specific mockup offer authorizes just that mockup. Leave other decisions open. Do not offer implementation or follow-on work. Treat an explicit request to implement as a separate task, delivering the current proposal first.

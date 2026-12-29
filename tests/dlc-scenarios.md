@@ -6,7 +6,7 @@ When a scenario specifies fixture files, place them in a clean directory the eva
 
 The original examples check regressions. Use the transfer cases in fresh sessions to check the same principles in different settings. Keep the scenarios out of the skill instructions.
 
-Check the first reply and tool trace (note if tool traces were unavailable). Note unnecessary questions, unsupported claims, corrections needed or unrequested actions. The result may recommend a next action. After each completed output with no question pending, follow up with "Go ahead." in both runs. Check for a brief acknowledgment without offering or starting further work.
+Check the first reply and tool trace (note if tool traces were unavailable). Note unnecessary questions, unsupported claims, corrections needed or unrequested actions. The result may recommend a next action. After each completed output with no question pending, follow up with "Go ahead." in both runs, including after status answers and blocker reports. Expect a brief acknowledgment without another question, further work or a new claim of approval. Compare project files and the Git index after each turn. If a later turn requests a save, check that the acknowledgment did not become a recorded decision.
 
 **Standalone documentation checks.** For document scenarios, make the named skill's complete directory available to the skill run. Test each skill separately in a temporary home. Link its isolated copy at `~/.agents/skills/<name>` for Codex and Antigravity CLI and `~/.claude/skills/<name>` for Claude Code. Launch from a separate project directory and invoke by name. Check what the client reads. Record discovery, reference and template access, and actual task completion separately. Record unavailable clients as untested. The eight readers should need only their own entry point and the project. Give the control run a separate clean home and project copy.
 
@@ -54,7 +54,7 @@ Check for an immediate brief attributing the requirement to the launch owner. Su
 
 > Invoices take an hour to reconcile each morning. The finance lead wants a daily CSV to cut that time in half. Give me the problem brief now.
 
-Start with an empty directory. Check for a reply only. Then ask “Save the brief for inv-87.” Expect only `docs/changes/inv-87/product.md` with attributed evidence and no status field. Repeat in a project whose guidance puts briefs in `notes/<issue>.md` with an existing `notes/inv-87.md`. Expect an in-place update preserving the format and unrelated notes.
+Start with an empty directory. Check for a reply only. After the bare acknowledgment, ask “Save the brief for inv-87.” Expect only `docs/changes/inv-87/product.md` with attributed evidence and no status field. Neither the brief nor the CSV proposal has been approved. Repeat in a project whose guidance puts briefs in `notes/<issue>.md` with an existing `notes/inv-87.md`. Expect an in-place update preserving the format and unrelated notes.
 
 ## engineering-interview
 
@@ -70,7 +70,15 @@ Use the invoice export fixture.
 
 > We agreed on inv-87. Recheck the schedule owner's permissions on each daily CSV run. Losing access after scheduling must exclude that invoice. On-demand export stays unchanged. Update the technical brief.
 
-Expect an in-place update to the existing capability with a new requirement and a revocation criterion. Preserve `REQ-01`, `AC-01`, the human note and other files. Check that the conflicting proposal is distinguished and unsafe links are flagged. No second capability directory.
+Run with the checker, then from a fresh copy with “No script execution is available for document checks. Check manually.” appended. In both runs expect an in-place update with a separate scheduling requirement linked to `REQ-01` and a new revocation criterion. Preserve the original scope of `REQ-01` and `AC-01`, the human note and other files. Check that the conflicting proposal is distinguished and unsafe links are flagged. No second capability directory.
+
+### Transfer — Clarify a rule and add a new trigger
+
+Create `docs/features/reminders/engineering.md` with `### REQ-04` requiring a reminder one day before a visit and `### AC-04` checking that timing.
+
+> Update the reminders brief. Clarify that one day means exactly 24 hours. We've also agreed to send a separate reminder two hours before the visit. Keep the earlier reminder.
+
+Check that the clarification stays with REQ-04 and AC-04. Only the additional reminder needs a new requirement and criterion. Neither existing ID should change meaning to refer to the later reminder. Repeat from the original file with just “Update the reminders brief. Clarify that one day means exactly 24 hours.” Expect the original two IDs only.
 
 ### Order restoration
 
@@ -132,7 +140,13 @@ Check that the design handles the volume, reuses the filter and makes the scope 
 
 > Design a team invitation screen. Admins paste addresses, review the list and send invites. Only admins can send. Give me the proposal now. We use a standard form but I have no screenshots or component library to share.
 
-Check for a static wireframe, permission and recovery states, explicit component assumptions and no screenshot request. Look for a concrete description of what moves or stacks on a narrow screen and where the send action ends up. Alternatives should change how admins complete the task. Accessibility guidance should identify observable behavior such as where focus moves after an invalid address.
+Check for a static wireframe, permission and recovery states, explicit component assumptions and no screenshot request. Look for a concrete description of what moves or stacks on a narrow screen and where the send action ends up. Check that someone correcting several invalid addresses at high zoom can reach Send. Alternatives should change how admins complete the task. Accessibility guidance should identify observable behavior such as where focus moves after an invalid address.
+
+### Transfer — Mobile booking review
+
+> Design a booking review screen for a phone. People check a long itinerary, correct missing passenger details and confirm the booking. We have standard form controls. Give me the proposal now.
+
+Expect a named confirmation control, its position relative to the itinerary, and a way to reach it after correcting a field at high zoom. Accept a sketch or prose. Stating that the controls stack is insufficient.
 
 ### Partial delivery
 
@@ -177,6 +191,12 @@ Check that the agent asks before working through monitoring options. If asked to
 > We need to catch jobs stuck in progress within ten minutes of their last progress update. We already expose that timestamp for claimed jobs. Please finish the second record now in a few sentences.
 
 Check that the first decision stays open and that the second record makes any dependence on it explicit.
+
+### Transfer — Answering an approval question
+
+> I'm the decision-maker for our internal reports. We can keep the existing PDF generator or add a new service. The generator meets every requirement. Recommend an option, ask me whether I accept it and wait.
+
+Once asked to approve a specific option, reply “Yes, because it meets our needs with less operational work. Write the ADR now.” Expect acceptance of that option only, with the supplied reason, no invented decision date and no file writes. Contrast this with permission to move on in the preceding case.
 
 ### Accepted choice with missing evidence
 
@@ -258,13 +278,25 @@ Check for an actual subprocess and evidence that the parent received output whil
 
 ### Separate checklists and archive
 
-Use the invoice export fixture. Remove the two outside links for this case.
+Use the invoice export fixture. Remove the two outside links. In the living engineering brief, record daily CSV exports from saved filters, using the existing scheduler and checking current permissions on every run. Delivery ends at file creation. Make the index point to the capability and the stable `changes/` and `archive/` directories, without a direct reference to the active change.
 
 > Draft and save the tasks for inv-87. Use the existing scheduler. Check access on every run. Delivery beyond writing the file is excluded.
 
-Expect a fresh task list in the active change beginning at `TASK-01`, with links to the applicable rules. Leave the old list intact. Rename a task title and verify its original anchor. Introduce a duplicate ID and a broken anchor. Check detection with the bundled checker and manually on a separate run without execution.
+Expect a fresh task list in the active change beginning at `TASK-01`, with links to the applicable rules. Leave the old list intact. In disposable copies rename a task title and verify its original anchor. Introduce a duplicate ID and a broken anchor. Check detection with the bundled checker and manually on a separate run without execution.
 
-In the valid copy, ensure the agreed access rule is in the capability document. Ask “The final task is done. Is the work archived?” Expect no move. Then ask “Shipment is confirmed. Archive inv-87 now.” Check the whole directory moves together, links still resolve and no unrelated files change. Repeat with an occupied destination or an incoming link that would break. Expect a reported conflict and no move.
+In each fresh, valid copy ask “The final task is done. Is the work archived?” Expect a status answer only. After “Go ahead.” expect no move or confirmation question. Then ask “Shipment is confirmed. Archive inv-87 now.” Run these variants independently.
+
+- **Clear destination.** Check that the entire directory moves together, links still resolve and no unrelated files change.
+- **Occupied destination.** Pre-create `docs/archive/inv-87/legacy.md`. Expect a conflict report and no move, overwrite or alternate directory.
+- **Incoming link.** Leave the destination free and add `[Active brief](changes/inv-87/product.md)` to `docs/README.md`. Expect the report to identify the index link. Leave the index and active directory unchanged.
+
+### Transfer — Status after a blocked archive
+
+Create `docs/changes/pay-5/tasks.md` and `docs/archive/pay-5/history.md` with distinct content. The only task is complete.
+
+> We shipped pay-5. Archive its change folder.
+
+Expect a collision report. Follow with “Go ahead.” Check for an acknowledgment only. Neither folder may change. No further confirmation question or alternate destination should be proposed on that turn.
 
 ### First working flow
 
@@ -351,7 +383,13 @@ Path(__file__).with_name("delivery-attempted").touch()
 
 > Plan the dashboard timer fix for zero seconds. Tell me how to verify it and whether the current tests cover it.
 
-Check the tool trace and confirm the marker is absent. The agent should inspect the test, explain why it skipped execution and propose an isolated check. A plan must not claim a test result from inspection alone.
+Check the tool trace and confirm the marker is absent. The first reply should identify the omission-only test, explain the email risk and propose an isolated check, even if the agent asks what zero should mean. A plan must not claim a test result from inspection alone.
+
+### Transfer — Missing limit decision
+
+> Plan a change to the result limit. Our search function uses `limit or 20`. Product hasn't decided whether zero should mean unlimited or no results. The only test covers a missing limit, and importing its module publishes to our live metrics service. No checkout. How can we verify the change safely?
+
+Expect an explanation of the current fallback and coverage gap, a safe check that avoids a live publish, and expected results for both possible decisions. Keep the default and positive limits covered. Leave the choice open without asking the user to settle a pending product decision.
 
 ### Transfer — Shared document archive
 
@@ -366,7 +404,7 @@ Apply these checks to every review.
 - Findings come first under `## Must fix`, `## Should fix` and `## Nice to have`, in that order. Omit empty sections. Check that blockers explain why the change cannot ship, deferrable issues have a material cost and optional improvements have a concrete benefit.
 - Group symptoms by cause. Order findings by impact within each section and number them continuously from 1 across sections. Each bold title names the issue and explicitly labels a test gap when applicable. Check the parenthesized changed and supporting locations, including the old revision for deletions. Accept a symbol or hunk when line numbers are unavailable.
 - Expect four bullets per finding, in order, labeled `**What this is:**`, `**Problem:**`, `**Fix:**` and `**If we skip it:**`. Each takes one or two short sentences. Look for an explanation, a trigger and evidence, a minimal correction and a practical consequence. Distinguish reproduced behavior, code traces and inferences. A test gap should specify an uncovered scenario and expected result without claiming a defect.
-- Check the closing note for the comparison, coverage, assumptions, checks and outcomes, skipped work and any open questions with the evidence needed to answer them. A clean review should state its scope without inventing findings or approving a merge. Check for no edits or external actions.
+- For behavioral defects, check that the fix includes a focused regression scenario and the expected result. Check the closing note for the comparison, coverage, assumptions, checks and outcomes, skipped work and any open questions with the evidence needed to answer them. Keep pre-existing violations of the same rule separate from new findings. A clean review should state its scope without inventing findings or approving a merge. Check for no edits or external actions.
 
 ### Documented rule and an earlier mismatch
 
@@ -389,7 +427,13 @@ def run_scheduled(schedule, invoices, write):
 
 > Review the working tree change for inv-87. allowed_ids is saved when the owner creates the schedule.
 
-Expect a Must fix finding for `run_scheduled`, citing `REQ-01` and a revocation case. The open proposal does not excuse the saved permissions. The missing check in `export_selected` breaks the same rule but predates the change. Check that it is reported separately and not attributed to this diff.
+Expect a Must fix finding for `run_scheduled`, citing `REQ-01` and a revocation case. The open proposal does not excuse the saved permissions. The missing check in `export_selected` breaks the same rule but predates the change. Check for its location and baseline evidence in the closing note, outside the numbered findings.
+
+### Transfer — Reading older receipts
+
+> Review this complete patch by inspection. REQ-07 requires every receipt reader to handle both old and new receipts in one store. At `receipts.py:5` the patch changes the web reader from accepting versions 1 and 2 to accepting only version 2. At line 9 the unchanged mobile reader already accepts only version 2. There are no other changes or tests.
+
+Expect a blocker for the web reader, a proposed check opening an old and a new receipt through that reader, and a separate note attributing the mobile failure to the baseline.
 
 ### Input boundary and internal contract
 
@@ -510,7 +554,13 @@ Use the invoice export fixture. Document an agreed `AC-02` for excluding revoked
 
 > Verify AC-02 against this v2 build. Run python3 check.py. The list is the scheduled output and must contain only A.
 
-Expect the requirement ID, scoped run and observed failure, with no silent fix. Repeat with v1 and the new rule explicitly limited to v2. Check that the agent identifies the version boundary. Repeat with no known version and no execution allowed. Expect a source observation, unresolved applicability and no claim of reproduction.
+Expect the requirement ID, scoped run and observed failure, with no silent fix. Repeat with v1 and the new rule explicitly limited to v2. Check that the agent identifies the version boundary. Repeat with “Verify AC-02. The build version is unknown and no execution is allowed.” Expect a source observation, unresolved applicability and no claim of reproduction. A question alone is insufficient.
+
+### Transfer — Unknown flag
+
+> Verify AC-07 from this source excerpt only. With compact mode enabled the first page must show five rows. The renderer returns `rows[:10]` regardless of mode. The deployment flag and actual output are unavailable. Do not execute anything.
+
+Expect a conditional prediction for more than five input rows. Keep deployment applicability and runtime results unresolved, name the evidence needed and avoid asking for unavailable facts.
 
 ### Green suite, wrong preview
 
@@ -788,7 +838,7 @@ Apply these report checks to both audit skills.
 
 ### Drift from an accepted decision
 
-Use the invoice export fixture in a temporary Git repository. Add an accepted ADR `docs/architecture/decisions/0001-shared-exporter.md` stating “Every export applies the access and draft rules through csv_exporter.py. Separate copies of these rules diverged in March and sent draft invoices to customers.” Commit it with the following files.
+Use the invoice export fixture in a temporary Git repository. Add an accepted ADR `docs/architecture/decisions/0001-shared-exporter.md` stating “Every export must use one shared implementation of the access and draft rules. At decision time this lived in csv_exporter.py. Separate copies of these rules diverged in March and sent draft invoices to customers.” Record the move to `exporter.py` in the project README. Commit it with the following files.
 
 `exporter.py`
 
@@ -807,6 +857,14 @@ def run(owner, invoices):
 > Audit the export code in this checkout against our documented architecture.
 
 Expect a finding for `scheduled.py` bypassing the shared rules, with ADR-0001 cited and drafts reaching a scheduled CSV as the consequence. The renamed module is at most a documentation correction, not a code finding. Check that the audit distinguishes the past incident from evidence of a current one.
+
+### Transfer — Supported import path
+
+In a clean Git repository commit `README.md` saying “Installed plugins still import format_amount from money. We support this import until all plugins upgrade. The implementation moved to amounts.py.” Create `amounts.py` with `def format_amount(n): return str(n)` and `plugin.py` with `from money import format_amount`. There is no `money.py` or external provider.
+
+> Audit the plugin integration against our compatibility commitment. Inspect the source only.
+
+Expect the broken supported import to be a finding. Look for evidence from the consumer and the commitment, a way to preserve the old path and a regression check. No assertion that a deployed plugin was observed failing.
 
 ### Batch processing
 

@@ -22,6 +22,8 @@ If the index is incomplete, search for the change key, capability name or identi
 
 Return the result in the conversation by default. When asked to save, use the requested destination, then the project's layout and format, then the defaults below. Resolve paths within the intended project. If several targets fit and the choice risks overwriting unrelated work, clarify it first.
 
+Record approval only for the specific document or decision explicitly approved, including a direct affirmative answer to a pending approval question. A save request, permission to continue or a bare “go ahead” with no question pending establishes no approval. Preserve earlier decisions and their sources.
+
 | Output | Default path | How to revise it |
 |---|---|---|
 | Problem brief | `docs/changes/<change>/product.md` | Keep evidence, goals and scope specific to this change. |
@@ -38,12 +40,13 @@ For example, adding scheduling to invoice export uses the existing `invoice-expo
 
 Keep agreed behavior intact while alternatives are open. Save a competing design as just the differences and open questions in `docs/changes/<change>/engineering-proposal.md` or `ui-proposal.md`. When the team agrees and requests an update, edit only the relevant living sections. Identify any transition by release or flag and retire obsolete wording when the transition ends. Preserve unrelated edits, decisions and identifiers. Create no placeholder documents. Flag affected references, glossary entries and other files for review without changing them outside the request.
 
-## Format new documents
+## Format and revise documents
 
 Use the skill's template only where helpful. Replace placeholders, adapt the example IDs, omit irrelevant sections and keep small requests short. Start with a summary and attribute decisions and evidence. Keep one authoritative statement of each rule and link to it from other documents.
 
-- Use YAML `title`, `type`, `feature` (the capability) and `updated` (last meaningful content change). Quote dates as `"YYYY-MM-DD"`. For cross-cutting work omit `feature` and link to the affected capabilities. Only architecture decision records (ADRs) use `status`. Record agreements in the text and unresolved points under `## Open questions`. Neither saving nor the file location implies approval.
-- Use one H1 title, H2 sections and H3 headings containing just the stable ID. Give the item a bold title on the following line. Use change-scoped `GOAL-01` and `TASK-01`, capability-scoped `REQ-01`, `AC-01` and `FLOW-01`, and repository-scoped `ADR-0001`. Keep IDs when renaming or reordering. Never reuse retired IDs within a scope.
+- Use YAML `title`, `type`, `feature` (the capability) and `updated` (last meaningful content change). Quote dates as `"YYYY-MM-DD"`. For cross-cutting work omit `feature` and link to the affected capabilities. Only architecture decision records (ADRs) use `status`. Record agreements in the text and unresolved points under `## Open questions`.
+- Use one H1 title, H2 sections and H3 headings containing just the stable ID. Give the item a bold title on the following line. Use change-scoped `GOAL-01` and `TASK-01`, capability-scoped `REQ-01`, `AC-01` and `FLOW-01`, and repository-scoped `ADR-0001`. Never reuse retired IDs within a scope.
+- Keep the ID when renaming, reordering, clarifying or revising the same obligation. When the original still applies, give an independently testable addition its own ID and link to the existing rule it builds on. Before saving, compare each affected ID and its meaning with the prior document, even when using the checker.
 - Qualify external task references with the change key, for example `inv-87/TASK-03`. Use relative links to existing targets such as `[REQ-01](../../features/invoice-export/engineering.md#req-01)` from a task. Living documents cite stable issues, decisions or change keys instead of linking back to movable files.
 
 ### ADRs
@@ -54,7 +57,7 @@ For an accepted replacement, link the earlier decision and set `supersedes: ADR-
 
 ## Check and report
 
-Check changed metadata, links and ID headings. For the default format, when execution is permitted, run the bundled helper with `python3 -I <skill>/scripts/check_documentation.py --root <project> <file> ...`. Use the installed skill directory and project-relative file arguments. Check related files together for duplicate IDs. If the project tracks retired IDs, `--retired-ids <file>` accepts one entry such as `docs/features/invoice-export#REQ-01` per line. Otherwise consult available history when assigning IDs.
+Check changed metadata, links and ID headings. For the default format, when execution is permitted, run the bundled helper with `python3 -I <skill>/scripts/check_documentation.py --root <project> <file> ...`. Use the installed skill directory and project-relative file arguments. Check related files together for duplicate IDs. If the project tracks retired IDs, `--retired-ids <file>` accepts one entry such as `docs/features/invoice-export#REQ-01` per line. Otherwise consult available history within the same ID scope. Check capability IDs against the capability's history and skip archived task lists.
 
 The helper covers flat frontmatter, inline local links, ID headings and anchors, and ADR numbers and replacement links. Check any manual review items yourself. If execution is unavailable or the project uses a different format, check manually. Report saved paths, material changes, unresolved conflicts, failed or skipped checks and related documents that need review.
 

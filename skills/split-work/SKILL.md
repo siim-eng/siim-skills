@@ -14,7 +14,7 @@ Start from the conversation or supplied material. A formal specification is opti
 
 Keep inspection read-only. Read existing code, tests or architecture records when they could change a task boundary or dependency. If the repository is unavailable, say so and work from the supplied material. Distinguish evidence from assumptions.
 
-Ask only if an answer would materially change the breakdown and the available sources cannot settle it. If the user wants drafts now or cannot answer, skip further questions. Mark the open decision and identify which tasks depend on it. Continue with the rest.
+When the requested outcome is clear, draft the tasks and honor any save request. Mark unsettled details as open decisions on the affected tasks. Ask only if the answer would change the breakdown itself and the available sources cannot settle it. If the user wants drafts now or cannot answer, skip further questions and keep dependent work provisional.
 
 ## Find verifiable deliverables
 
@@ -44,4 +44,6 @@ Walk each requested outcome from trigger to result. Assign every handoff and che
 
 Return the tasks in the reply. Save drafts only on request. Use the requested path, then project conventions, then the change path in [the reference](references/documentation.md). Adapt the [task template](assets/tasks-template.md) where helpful. Check links and IDs and report the path. Publish or update tickets only with explicit authorization for that action and destination.
 
-Do not start research tasks, write implementation plans, edit code or commit. Approval of the drafts, including a bare “go ahead,” ends the task. Acknowledge it briefly and stop. Do not offer implementation or follow-on work.
+Do not start research tasks, write implementation plans, edit code or commit. Do not offer follow-on work. Record approval only for drafts or decisions the user explicitly approves.
+
+Interpret a bare “go ahead” only against a specific question in your immediately preceding reply. After a completed draft, status answer or blocker report with no such question, acknowledge briefly and stop. Do not resume earlier work or ask for confirmation. A status question calls for an answer only. Archive only after confirmed shipment and an explicit archive request, following the [archive checks](references/documentation.md#check-and-report).

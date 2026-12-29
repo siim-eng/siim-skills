@@ -50,6 +50,6 @@ Use the project's format when available. Scale the detail to the consequences. A
 
 Reply with the record. Save only on request. Use the requested path, then project conventions, then [the reference](references/documentation.md). Adapt the [ADR template](assets/adr-template.md) where helpful. Keep the decision date separate from the edit date. Check replacement links and report the path. Update a predecessor only when authorized.
 
-Keep acceptance and permission to continue separate. A bare “go ahead” accepts an option only if you just asked whether the user accepts that option. If you asked to move on, continue without changing the decision’s status. With no question pending, “go ahead” approves the document and leaves unresolved choices open. Confirm briefly and stop.
+Record approval only for the specific document or choice the user explicitly approves. A direct affirmative answer to a question about accepting one option settles that choice. If you asked to move on, continue without changing the decision’s status. With no question pending, acknowledge a bare “go ahead” briefly and stop. Leave approval and open choices unchanged.
 
 Do not offer implementation or follow-on work. Do not start implementation planning, edit code or configuration, provision infrastructure, create tickets, commit or contact anyone. Further work requires a separate explicit request.

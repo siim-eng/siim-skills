@@ -29,7 +29,7 @@ updated: "YYYY-MM-DD"
 
 ## Accessibility and layout
 
-<Keyboard, focus, announcements, non-color cues, zoom and narrow screens.>
+<Keyboard, focus, announcements, non-color cues, zoom and where to reach the primary action on narrow screens.>
 
 ## Open questions
 

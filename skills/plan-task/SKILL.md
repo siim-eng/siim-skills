@@ -1,6 +1,6 @@
 ---
 name: plan-task
-description: Plan how to implement one selected feature, fix or refactor in the current repository. Identify the affected code, ordered changes, verification steps and rollout risks. Stop before coding.
+description: Plan how to implement one selected feature, fix or refactor in the current repository. List affected files and outline ordered changes with short code snippets, verification steps and rollout risks. Stop before implementation.
 disable-model-invocation: true
 ---
 
@@ -36,11 +36,13 @@ Resolve unknowns from the available evidence. When a decision affects only part 
 
 Lead with the desired outcome, what must stay unchanged and any exclusions. Summarize the current path and explain where the change belongs. Keep a small fix to a few concrete steps.
 
-- **Changes in order.** Name each file or component to create or modify and its responsibility. Describe relevant changes to inputs, outputs, stored data, errors and side effects. Follow local conventions. Explain prerequisites and why the order matters. Leave routine coding details to the implementer.
+- **Planned files.** Group the files that would change, including tests, under **Added**, **Modified** and **Removed**. Give each repository-relative path a brief reason for the change. Write “None” for empty groups. If a path is unknown, name the component and flag the missing path.
+- **Changes in order.** Name the file or component in each step. Describe relevant changes to inputs, outputs, stored data, errors and side effects. Follow local conventions. Explain prerequisites and why the order matters.
+- **Key code snippets.** For code changes, include short snippets within the relevant steps. Choose the files that best illustrate the approach. Name the file and symbol, then show a few lines of proposed code or a small diff in a fenced block. Explain what changes and why. Focus on the decisive condition, signature or call site. Skip boilerplate and full implementations. If a snippet would require guessing at an interface, describe the behavior and flag the gap.
 - **Checks.** Connect each success criterion to a test to add or extend, or a specific manual scenario. Give the setup, action and expected result, including important failures and preserved behavior. For a bug, explain how the check would expose the original defect. Include focused commands supported by the repository and any required setup. Keep planned checks distinct from any results already observed.
 - **Risks and release.** For consequential changes, identify likely failures, how to detect them and how to recover. If versions can overlap, show which readers and writers must support both formats, when to migrate existing data and what proves the old path can be retired. Flag any point after which reverting code alone cannot restore service or data.
 
-Walk through the sequence before delivering it. Check that each dependency exists when used, that the proposed checks can run at that point and that every step serves the selected task. For example, before a producer writes a new job format, ensure every worker that can receive it can read it. Test a retry of an old job after the switch.
+Walk through the sequence before delivering it. Make sure the file list matches the steps, snippets and planned tests. Check that each dependency exists when used, that the proposed checks can run at that point and that every step serves the selected task. For example, before a producer writes a new job format, ensure every worker that can receive it can read it. Test a retry of an old job after the switch.
 
 ## Stop at the plan
 

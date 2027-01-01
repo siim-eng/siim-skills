@@ -1,0 +1,6 @@
+interface:
+  display_name: "Implement Task"
+  short_description: "Implement a plan, run two reviews and fix confirmed issues"
+  default_prompt: "Use $implement-task to implement the approved plan, verify it, get two independent reviews and fix confirmed issues."
+policy:
+  allow_implicit_invocation: false

@@ -41,7 +41,7 @@ class PackagingTests(DocumentationTest):
     def test_isolated_skill_directories_through_both_link_layouts(self):
         source = (ROOT / SOURCE).read_text()
         names = re.findall(r"^\| \*\*`([a-z-]+)`\*\*", (ROOT / "dlc-skills.md").read_text(), re.M)
-        self.assertEqual(len(set(names)), 13)
+        self.assertEqual(len(set(names)), 14)
         producers = 0
         for name in names:
             home = self.root / name

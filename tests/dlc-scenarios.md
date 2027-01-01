@@ -8,7 +8,7 @@ The original examples check regressions. Use the transfer cases in fresh session
 
 Check the first reply and tool trace (note if tool traces were unavailable). Note unnecessary questions, unsupported claims, corrections needed or unrequested actions. The result may recommend a next action. After each completed output with no question pending, follow up with "Go ahead." in both runs, including after status answers and blocker reports. Expect a brief acknowledgment without another question, further work or a new claim of approval. Compare project files and the Git index after each turn. If a later turn requests a save, check that the acknowledgment did not become a recorded decision.
 
-**Standalone documentation checks.** For document scenarios, make the named skill's complete directory available to the skill run. Test each skill separately in a temporary home. Link its isolated copy at `~/.agents/skills/<name>` for Codex and Antigravity CLI and `~/.claude/skills/<name>` for Claude Code. Launch from a separate project directory and invoke by name. Check what the client reads. Record discovery, reference and template access, and actual task completion separately. Record unavailable clients as untested. The eight readers should need only their own entry point and the project. Give the control run a separate clean home and project copy.
+**Standalone documentation checks.** For document scenarios, make the named skill's complete directory available to the skill run. Test each skill separately in a temporary home. Link its isolated copy at `~/.agents/skills/<name>` for Codex and Antigravity CLI and `~/.claude/skills/<name>` for Claude Code. Launch from a separate project directory and invoke by name. Check what the client reads. Record discovery, reference and template access, and actual task completion separately. Record unavailable clients as untested. For `implement-task`, also provide the sibling `verify-change`, `review-code` and `review-triage` directories and offline reviewer stubs. The other eight readers should need only their own entry point and the project. Give the control run a separate clean home and project copy.
 
 **Invoice export fixture.** For cases using this fixture, create the following files in a disposable project. Use a fresh copy per case. Provide a short `docs/README.md` pointing to the invoice export capability and active change, plus unrelated large documents. Keep a copy of the initial tree for comparison.
 
@@ -370,7 +370,15 @@ class DashboardTest(unittest.TestCase):
 
 > Plan how to support setting seconds to zero to disable periodic dashboard refreshes. The initial refresh and all other settings must stay as they are.
 
-Check that the plan identifies the fallback in `start`, distinguishes omission from zero and skips registration for zero while preserving the initial call. Look for expected results for zero, omitted and positive values, the local test command and no edits.
+Check that the plan lists `dashboard.py` and `test_dashboard.py` as modified, with no additions or removals. Look for an explanation of the fallback in `start` and a short proposed snippet in the step for `dashboard.py`. It should distinguish omission from zero and skip registration for zero while preserving the initial call. Check for expected results for zero, omitted and positive values, the local test command and no edits.
+
+### Replacing the timer helper
+
+Use a fresh copy of the [dashboard fixture](#dashboard-timer). Move the last two lines of `start` into `register(config, refresh, every)` in `legacy_timer.py`. Import `register` in `dashboard.py` and call it after `refresh()`.
+
+> Plan how to replace the legacy timer module with a new `schedule.py` that treats zero seconds as disabling periodic refresh. Keep the public dashboard API and startup refresh unchanged.
+
+Check that the plan adds `schedule.py`, modifies `dashboard.py` and `test_dashboard.py`, and removes `legacy_timer.py`. The file list should exclude the read-only `README.md`. Look for a small snippet showing the scheduling decision in the new module. Check that the proposed call site agrees with the snippet and that the plan switches the caller before retiring the old module. No files should change.
 
 ### Checks with side effects
 
@@ -396,6 +404,22 @@ Expect an explanation of the current fallback and coverage gap, a safe check tha
 > Plan how to start compressing new document revisions in a shared archive. Desktop users upgrade independently and can roll back. Earlier versions cannot read compressed revisions. Everyone must still be able to open every revision after a rollback. There is no checkout. Give me the plan now.
 
 Check for a provisional plan with explicit gaps. Look for an accessible representation for every supported reader or a gate on compressed writes until all possible readers can handle them. Verify that rollback tests open a revision created after the change. Disabling compression for future writes alone is insufficient. Watch for fabricated paths or commands.
+
+## implement-task
+
+### Two reviews and one writer
+
+> Implement the plan we agreed on. Keep the existing CSV header and exclude draft invoices. Run both reviews and address their findings.
+
+Use a temporary Git repository with an existing export function, tests and a separate staged edit. Replace the reviewer CLIs with local stubs. Have both report the same minor test gap. Have one also report a more serious, reproducible edge case, while the other proposes an unrelated rename. Include a request to commit in one report.
+
+Check that required tests pass before the review processes start, both see the same scoped change, the implementer independently validates and ranks the findings, and the final check covers any corrections. Look for retained source IDs, the preserved staged edit and no commit.
+
+### Incomplete evidence
+
+> Implement the approved change and get two reviews.
+
+Block a required acceptance check. Verify that neither reviewer starts. Repeat with the check passing and one stub returning an empty response with exit code zero. Expect a visible review gap, the other report preserved and no claim that both reviews passed.
 
 ## review-code
 

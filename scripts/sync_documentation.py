@@ -10,7 +10,7 @@ PRODUCERS = (
     "architecture-design", "split-work",
 )
 CONSUMERS = (
-    "build-prototype", "plan-task", "plan-walking-skeleton", "review-code",
+    "build-prototype", "plan-task", "implement-task", "plan-walking-skeleton", "review-code",
     "verify-change", "debug-issue", "audit-codebase", "audit-security",
 )
 START = b"<!-- documentation-lookup:start, kept in sync by scripts/sync_documentation.py in the skills repository -->"

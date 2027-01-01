@@ -13,7 +13,7 @@ This repository holds Siim’s global skills for Codex, Claude Code, and Antigra
 
 Edit the convention in `shared/documentation/conventions.md` and the document checker in `scripts/check_documentation.py`. Then run `python3 -I scripts/sync_documentation.py` to refresh the copies in `skills/`. Add `--check` to report stale copies without writing.
 
-The sync overwrites `references/documentation.md` and `scripts/check_documentation.py` in the five skills that save documents, and the text between the `documentation-lookup` markers in the eight `SKILL.md` files that read them. Edit everything else in those skills directly.
+The sync overwrites `references/documentation.md` and `scripts/check_documentation.py` in the five skills that save documents, and the text between the `documentation-lookup` markers in the nine `SKILL.md` files that read them. Edit everything else in those skills directly.
 
 ## Global installation
 
